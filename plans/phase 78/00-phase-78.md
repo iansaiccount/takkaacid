@@ -11,3 +11,6 @@ The approved design is in
 Take [`01-automation-recording-and-lanes.md`](01-automation-recording-and-lanes.md) next; its follow-up —
 whole-lane/device-chip and top-strip selection plus the `TRACK` owner cycle — is in
 [`02-track-selection-and-switching.md`](02-track-selection-and-switching.md).
+
+A second follow-up — turning the strip's round lamp into a per-device external MIDI activity lamp — is in
+[`03-midi-activity-lamp.md`](03-midi-activity-lamp.md).

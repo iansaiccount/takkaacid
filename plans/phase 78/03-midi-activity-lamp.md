@@ -1,0 +1,199 @@
+# MIDI activity lamp Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this plan's `## Progress` at the
+> end of every task.
+
+**Goal:** Repurpose the small round lamp in each top-strip device cell from a rack-wide transport indicator into a
+per-device **external MIDI activity lamp**: it lights for about 150 ms whenever that device receives MIDI from an
+external source (notes or mapped controllers addressed to it), and is dark otherwise.
+
+**Architecture:** `SharedState` gains a monotonically increasing `midi_activity: AtomicU64` counter with
+`mark_midi_input()` / `midi_activity()`; the MIDI thread increments it where a device actually receives a message
+(`message::handle` for delivered notes, and a target-scope helper in `performance::apply` for mapped controllers and
+button notes). `ui::strip::MidiLamps` turns each device's counter into a timed flash on the UI thread (150 ms hold,
+no audio-path work), stored on `PanelState`; `strip::paint` reads each cell's shared state counter and paints the
+lamp lit or dim. `StripCell::running` is replaced by this activity-derived lamp; no transport field remains on the
+cell.
+
+**Tech Stack:** Rust workspace (`acid-core`, `acid-app`), egui/eframe live panel tests, mdBook guide.
+
+**Spec:** follow-up to
+[`docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md`](../../docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md);
+this plan records the lamp decisions.
+
+## Global Constraints
+
+- **Activity counter:** `SharedState` gains `midi_activity: AtomicU64` (initially 0), `pub fn mark_midi_input(&self)`
+  (`fetch_add(1, Relaxed)`) and `pub fn midi_activity(&self) -> u64` (`load(Relaxed)`). MIDI thread writes only
+  atomics; no lock, allocation or I/O on the audio path.
+- **What counts (external MIDI addressed to a device):**
+  - Notes delivered to a device by `midi::message::handle` (including keyboard-lock chains, the focus device path and
+    per-device port/channel routing) mark that device; NoteOn and NoteOff both count.
+  - A controller or note consumed by `midi::performance::apply` marks every device its binding's
+    `target.device_scope(effect_focus)` resolves to (explicit device, `Focused` fanning across automation locks or
+    the selected device; track effect/EQ scopes count, rack/global targets count for no device). This happens for
+    matched bindings even when pickup ignores the value; an unmapped CC marks no device and produces no flash. A
+    button-bound note marks its scoped device(s).
+  - Clock/Start/Stop/Continue do not mark; internal UI edits, automation playback and computer-keyboard notes do not
+    mark (they are not external MIDI). Rack-only targets (tempo, master volume, global effects) light no strip cell.
+- **Lamp display:** `ui::strip::MIDI_LAMP_HOLD_MS: u64 = 150`. `MidiLamps::lit(number, counter, now)` returns true
+  for `now < last_mark + 150 ms`, extending on each new message; a counter that goes backwards (device state
+  replaced) resets without lighting; `0` never lights. `StripCell` drops `running`; `strip::paint` paints the lamp
+  circle with `p.led_on` when that cell's device is lit and `p.led_off` otherwise (same geometry/radius as today).
+  `main` no longer needs a transport value in the cell; `PanelState` holds the per-device lamp tracker and every
+  device's shared state is already in `PanelState::states` in cell order.
+- **No other change:** no new learn target or shortcut, no save-format change, no audio-path change, no `_` arm on a
+  catalogue enum, no font glyph; the square/rounded cell geometry and name/lock keys are unchanged.
+- **Gates after every code task:** `cd rust && cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; guide task also runs
+  `./docs/guide/check.sh`. Kill any app/Xvfb by exact PID; `pgrep -x takka-acid` must print nothing before reporting
+  complete (leave a pre-existing player-owned release instance untouched). One cargo writer at a time.
+- **Screenshots:** do not retake any guide picture without the player's approval; record the answer in `## Progress`.
+- **Branch:** extend `phase-78-automation-recording-and-lanes` (PR #127); every task commits there and the PR is
+  updated.
+
+## Review Focus
+
+- **Per-device, not rack-wide:** playing a note on a keyboard-lock chain lights every locked device and not the
+  others; a focused mapping lights the automation-locked devices or the selected device; an explicit `Device(n)`
+  mapping lights only `n`; an unmapped CC lights nobody; a rack/global mapping lights nobody; clock does not flash
+  anyone; a device with a port/channel filter only lights when it actually hears/delivers the message.
+- **Decay and replacement:** a single message lights for 150 ms then clears; a second message during the hold
+  extends it; each cell has its own timer; replacing a device's state with a lower counter does not flash; no
+  transport playing makes a lamp light.
+- **No audio/MIDI-path cost:** the only new work on the MIDI thread is one atomic increment per addressed
+  device/message; `strip::paint` does one atomic read and one map update per cell per frame on the UI thread; no
+  allocation on the audio path.
+- **Field cutover:** no `StripCell::running` references remain; existing device strip tests (selection border, keys,
+  names, drag) stay green; lit/dim lamp geometry is preserved and pinned.
+
+---
+
+## Files and Interfaces
+
+- Modify `rust/crates/acid-app/src/state.rs` — `SharedState::midi_activity: AtomicU64`, `mark_midi_input`,
+  `midi_activity`; initialise in `SharedState::new`.
+- Modify `rust/crates/acid-app/src/midi/message.rs` — mark the device at the start of `handle` for NoteOn/NoteOff
+  (every call means the message reached that device); tests that the counter increments for note on/off and not for
+  CC/clock.
+- Modify `rust/crates/acid-app/src/midi/performance.rs` — helper marking `target.device_scope(effect_focus)`
+  resolved devices via `for_each_device` on each matched binding in `apply`'s ControlChange and NoteOn/NoteOff
+  branches; tests in `performance.rs`/`route.rs` for device/focused/locked/rack/unmapped/clock cases and keyboard
+  lock chain.
+- Modify `rust/crates/acid-app/src/ui/strip.rs` — remove `StripCell::running`, add `MIDI_LAMP_HOLD_MS`, `MidiLamps`
+  (`lit(number, counter, now)`), paint the lamp from `state.states[index].midi_activity()` and
+  `state.midi_lamps.lit(...)`; keep the same lamp circle geometry/colour pair; unit tests for hold/extension/reset and
+  independent devices; update the module/field docs.
+- Modify `rust/crates/acid-app/src/ui/mod.rs` — add `PanelState::midi_lamps: strip::MidiLamps` with its default in
+  `PanelState::default`.
+- Modify `rust/crates/acid-app/src/main.rs` — drop `running:` from `strip_cell` construction (and the helper if its
+  only use changes); update main test `StripCell` literals.
+- Modify `rust/crates/acid-app/tests/devices_live.rs` — update `panel_of`/lamp test to drive activity via
+  `SharedState::mark_midi_input()` (lit) vs no activity (dark) and set `panel.states`, plus keep selection/keys/drag
+  tests; rename tests/comments from running to MIDI activity. Mechanically update every other test file's `StripCell`
+  literal (remove `running`) so the workspace compiles.
+- Modify `docs/guide/src/04-the-face.md`, `docs/guide/src/20-reference.md`, `docs/guide/src/40-glossary.md`,
+  `docs/guide/check.sh` — describe the lamp as external MIDI activity with the ~150 ms hold, name what lights it and
+  what does not (clock, transport, internal edits); pin the new facts and guard the retired "lamp while it runs"
+  wording; picture rows only if retaken with approval.
+
+Interfaces later tasks rely on:
+
+```rust
+// acid-app/src/state.rs
+impl SharedState {
+    pub fn mark_midi_input(&self);
+    pub fn midi_activity(&self) -> u64;
+}
+
+// acid-app/src/ui/strip.rs
+pub const MIDI_LAMP_HOLD_MS: u64 = 150;
+#[derive(Clone, Debug, Default)]
+pub struct MidiLamps { /* per-device seen counter + lit_until */ }
+impl MidiLamps {
+    /// Light `number`'s lamp for the hold window when `counter` has advanced past what this tracker saw.
+    pub fn lit(&mut self, number: usize, counter: u64, now: std::time::Instant) -> bool;
+}
+// StripCell loses `running`; no new cell field replaces it.
+
+// acid-app/src/ui/mod.rs
+pub struct PanelState {
+    // ...
+    pub midi_lamps: strip::MidiLamps,
+}
+```
+
+## What is wrong today
+
+- The lamp is painted from `StripCell::running`, which `main::strip_cell` fills from `device.state.is_playing()`.
+  The rack transport is global and `Rack::sync_transport` fans it out to every device, so while the transport plays
+  every cell lamp is lit; it carries no per-device or incoming-MIDI information.
+- `SharedState` has no way for the MIDI thread to tell the UI that a specific device received a message, and the
+  strip painter never looks at a device's shared state.
+
+## The design
+
+- **Atomic counter:** `SharedState::midi_activity: AtomicU64` is incremented by the MIDI thread when a message reaches
+  a device: `message::handle` marks for delivered NoteOn/NoteOff, and `performance::apply` marks each device resolved
+  from a matched controller/button binding's `target.device_scope(effect_focus)`. Unmapped controllers, clock bytes,
+  rack targets and internal UI/automation activity do not increment.
+- **UI flash tracker:** `ui::strip::MidiLamps` keeps per device number the last seen counter and a `lit_until`
+  `Instant`. `lit(number, counter, now)` lights for `now + 150 ms` whenever the counter advances, clears when the
+  deadline passes, and resets silently when the counter goes backwards (fresh state). It lives on `PanelState` so
+  the painter can call it each frame without allocating on the audio path; correctness is tested with synthetic
+  `Instant`s.
+- **Painter:** `strip::paint` gets each cell's shared state from `PanelState::states[index]`, reads its activity
+  counter and calls `state.midi_lamps.lit` with one `Instant::now()` per frame; the existing lamp circle paints
+  `p.led_on` when lit and `p.led_off` otherwise. `main` stops copying transport into the cell and `StripCell` loses
+  `running`.
+- **Guide:** page 4, the reference strip paragraph and the glossary describe the lamp as lighting on external MIDI
+  data routed to that device (notes or mapped controllers) for about 150 ms, dark otherwise, with clock/transport
+  bytes and internal edits not lighting it; the old "lamp while it runs" wording is gone.
+
+## The tests that make it safe
+
+| Test | Pins |
+| --- | --- |
+| `state` unit tests | `midi_activity` starts at 0, each `mark_midi_input` increments, independent per `SharedState` |
+| `message` tests | `handle` marks a device on NoteOn and NoteOff; CC/clock unaffected (no counter change) |
+| `route`/`performance` tests | Keyboard-lock chain marks every locked device and only them; focus path marks focused; per-device port/channel filter marks only hearing devices; explicit Device(n) mapped CC marks n only; Focused mapped CC with automation locks marks every locked device (else selected); rack/global mapping marks nobody; unmapped CC marks nobody; clock marks nobody; matched button note marks its scoped device |
+| `strip` unit tests | `MidiLamps::lit`: lights on counter advance for 150 ms, stays dark at/after deadline, extends on a new counter, independent devices don't share timers, initial 0 dark, backwards counter resets without lighting |
+| `devices_live` lamp test | With `panel.states` populated, marking one device's shared state lights that cell's lamp with `led_on` while another device's stays `led_off`; a playing-but-unmarked rack lights none; the lamp circle geometry/position is unchanged |
+| All `StripCell` literals | Workspace compiles with `running` gone; existing selection, keys, name and drag tests stay green |
+| Guide `./docs/guide/check.sh` | Pages 04/20/40 describe MIDI activity lamp and the ~150 ms hold; old "lamp while it runs" guarded gone; pins green; photo rows only with approval |
+
+## Task list
+
+1. **Activity counter and MIDI-thread marking.** Add `SharedState::midi_activity`/`mark_midi_input`/`midi_activity`
+   and init; mark delivered notes in `message::handle` and matched controller/button-note bindings in
+   `performance::apply` via `target.device_scope(effect_focus)`; add state/message/route/performance tests for
+   per-device marking and exclusions. Run the three cargo gates and commit. **Green commit.**
+2. **MIDI activity lamp in the strip.** Add `MIDI_LAMP_HOLD_MS`, `MidiLamps` and its unit tests; add
+   `PanelState::midi_lamps`; remove `StripCell::running`; paint the lamp in `strip::paint` from the shared state
+   counters and tracker; update `main::strip_cell`/literals across tests and rewrite the `devices_live` lamp test
+   for lit/dim via `mark_midi_input`; run the three cargo gates and commit. **Green commit.**
+3. **Guide wording and pinned facts.** Update the guide's face page, reference strip paragraph and glossary for the
+   MIDI activity lamp and hold, add pins and gone guards in `docs/guide/check.sh`; check pictures and record whether
+   any needs a player-approved retake (do not retake without approval); run `./docs/guide/check.sh` and the three
+   cargo gates and commit. **Green commit.**
+4. **Branch review and PR update.** Dispatch a fresh read-only strong-tier reviewer over the new commit range on
+   `phase-78-automation-recording-and-lanes`, apply findings, update `## Progress`, re-run gates, push the branch
+   (PR #127 updates; never push directly to `main`).
+
+## Non-goals
+
+- No change to transport playback state or the deck's transport keys; the lamp no longer mirrors transport playing.
+- No MIDI clock/transport-byte flashing, no internal note/automation activity flashing, no per-cell MIDI channel
+  display or meter.
+- No new automation targets, save-format change, audio-path change, learn target, template binding or shortcut.
+- No screenshot retake without the player's approval.
+
+## Progress
+
+- [ ] Task 1 — activity counter and MIDI-thread marking.
+- [ ] Task 2 — MIDI activity lamp in the strip.
+- [ ] Task 3 — guide wording and pinned facts.
+- [ ] Task 4 — branch review and PR update.
