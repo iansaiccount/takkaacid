@@ -7,7 +7,7 @@ use acid_app::song_edit::SongEdit;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout;
 use acid_app::ui::timeline::{self, Request};
-use eframe::egui::{Context, Modifiers, Pos2, Rect, Shape, vec2};
+use eframe::egui::{Context, Modifiers, Pos2, Rect, vec2};
 
 mod common;
 use common::design_screen as screen;
@@ -49,27 +49,6 @@ fn fill(rack: &Rack, panel: &mut PanelState) {
     panel.global = rack.global_arc();
     panel.performance = rack.performance_arc();
     timeline::mirror(rack, &mut panel.timeline_view);
-}
-
-/// Rectangular strokes one frame painted in `accent`, for checking an automated outline.
-fn accent_rect_strokes(
-    output: &eframe::egui::FullOutput,
-    accent: eframe::egui::Color32,
-) -> Vec<Rect> {
-    fn walk(shape: &Shape, accent: eframe::egui::Color32, out: &mut Vec<Rect>) {
-        match shape {
-            Shape::Rect(rect) if rect.stroke.width > 0.0 && rect.stroke.color == accent => {
-                out.push(rect.rect);
-            }
-            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, accent, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, accent, &mut out);
-    }
-    out
 }
 
 #[test]
@@ -1649,9 +1628,9 @@ fn a_tempo_lane_drives_the_readout_and_the_nudge_keys_refuse_outside_capture() {
         "the top-strip readout shows the lane BPM: {inks:?}"
     );
     assert!(
-        accent_rect_strokes(&out, accent)
+        painted_strokes(&out)
             .iter()
-            .any(|rect| rect.contains_rect(well)),
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(well)),
         "the automated tempo well wears a rectangular accent outline"
     );
 
@@ -1709,9 +1688,9 @@ fn a_tempo_lane_drives_the_readout_and_the_nudge_keys_refuse_outside_capture() {
         "the readout stays on the driven lane BPM: {inks:?}"
     );
     assert!(
-        accent_rect_strokes(&out, accent)
+        painted_strokes(&out)
             .iter()
-            .any(|rect| rect.contains_rect(well)),
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(well)),
         "the outline stays while the lane drives"
     );
 }

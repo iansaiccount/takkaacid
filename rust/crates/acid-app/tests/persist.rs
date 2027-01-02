@@ -4362,6 +4362,47 @@ fn a_version_60_document_loads_with_empty_automation() {
 }
 
 #[test]
+fn a_version_60_document_with_an_existing_rack_lane_loads_it_unchanged() {
+    use acid_app::automation::{AutomationLane, AutomationPoint, AutomationTarget, Curve};
+
+    let dir = tempfile::tempdir().unwrap();
+    let lane = AutomationLane {
+        target: AutomationTarget::Master,
+        points: vec![
+            AutomationPoint {
+                tick: 0,
+                value: 0.25,
+                curve: Curve::Linear,
+            },
+            AutomationPoint {
+                tick: 192,
+                value: 0.75,
+                curve: Curve::Hold,
+            },
+        ],
+        enabled: true,
+    };
+    let mut document = serde_json::to_value(SavedState::default()).unwrap();
+    document["version"] = serde_json::json!(60);
+    document["arrangement"]["rack_automation"] = serde_json::to_value(vec![&lane]).unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_string(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a version-60 file is stamped with the build's format"
+    );
+    assert_eq!(
+        opened.arrangement.rack_automation,
+        vec![lane],
+        "a rack lane that already existed in a version-60 file loads unchanged"
+    );
+}
+
+#[test]
 fn a_malformed_arrangement_is_sanitised_on_load() {
     let dir = tempfile::tempdir().unwrap();
     let mut value = serde_json::to_value(SavedState::default()).unwrap();

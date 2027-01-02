@@ -452,10 +452,15 @@ fn tempo_target_maps_bpm_and_round_trips() {
 
     let tempo = AutomationTarget::Tempo;
     let catalogue = AutomationTarget::catalogue(None);
-    assert_eq!(catalogue[0], AutomationTarget::Master);
+    let position = |target: AutomationTarget| {
+        catalogue
+            .iter()
+            .position(|each| *each == target)
+            .unwrap_or_else(|| panic!("{target:?} is in the RACK catalogue"))
+    };
     assert_eq!(
-        catalogue[1],
-        AutomationTarget::Tempo,
+        position(AutomationTarget::Tempo),
+        position(AutomationTarget::Master) + 1,
         "TEMPO sits immediately after MASTER in the RACK row"
     );
     assert_eq!(tempo.param_label(), "TEMPO");
@@ -598,7 +603,82 @@ fn a_manual_tempo_move_leaves_an_existing_tempo_lane_unchanged() {
 }
 
 #[test]
+fn a_midi_tempo_fader_leaves_a_tempo_lane_and_saved_bpm_alone_while_a_song_plays() {
+    use acid_app::midi::performance::{
+        Binding, MidiInput, PerformanceMap, PerformanceTarget, cc_value,
+    };
+    use acid_app::midi::route::Router;
+    use acid_app::persist::rack_to_saved;
+
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    let rack = tempo_song_rack(pattern, vec![tempo_lane(240.0)], 4);
+    let lane_before = rack.arrangement().rack_automation.clone();
+    assert_eq!(rack.tempo_bpm(), 120.0);
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 23,
+            },
+            target: PerformanceTarget::Tempo,
+            source: None,
+        }],
+    });
+    let tempo = rack.tempo_cell();
+    let mut router = Router::new("controller", tempo);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render_frames(&mut mixer, 12_000);
+    assert!(
+        runtime.playhead_tick() >= 20,
+        "the 240 BPM lane drives the playing song first: {}",
+        runtime.playhead_tick()
+    );
+
+    let bus = rack.hold();
+    // The fader picks up where the manual base already is (120 BPM), then moves to the new value.
+    router.on_message(&bus, &[0xB0, 23, 39]);
+    router.on_message(&bus, &[0xB0, 23, 64]);
+    let expected_manual = automation::tempo_from_lane(cc_value(64));
+    assert!(
+        (rack.tempo_bpm() - expected_manual).abs() < 1e-3,
+        "the learned Tempo CC writes the manual base: {} against {expected_manual}",
+        rack.tempo_bpm()
+    );
+    assert_eq!(
+        rack.arrangement().rack_automation,
+        lane_before,
+        "the Tempo lane's points are untouched by the MIDI fader"
+    );
+    assert!(
+        (rack_to_saved(&rack).bpm - expected_manual).abs() < 1e-3,
+        "the saved BPM is the manual base, not the lane BPM: {}",
+        rack_to_saved(&rack).bpm
+    );
+    assert_eq!(
+        automation::shown_automation(&rack).value_for(AutomationTarget::Tempo),
+        Some(automation::tempo_to_lane(240.0)),
+        "the playing song is still driven by the lane"
+    );
+    let before = runtime.playhead_tick();
+    render_frames(&mut mixer, 12_000);
+    let advanced = runtime.playhead_tick() - before;
+    assert!(
+        (20..=28).contains(&advanced),
+        "playback stays on the lane's 240 BPM over the new manual base: {advanced}"
+    );
+}
+
+#[test]
 fn a_recording_pass_captures_a_tempo_move() {
+    use acid_app::record::RecordMode;
+
     let rack = Rack::from_saved(&SavedState::default());
     rack.set_tempo_bpm(120.0);
     let mut controls = Controls::default();
@@ -614,13 +694,141 @@ fn a_recording_pass_captures_a_tempo_move() {
     let lane = arrangement
         .rack_automation
         .iter()
-        .find(|lane| lane.target == AutomationTarget::Tempo)
+        .find(|lane| lane.target.is_tempo())
         .expect("the tempo move created a rack Tempo lane");
     assert_eq!(lane.points[0].tick, 12);
     let expected = automation::tempo_to_lane(180.0);
     assert!(
         (lane.points[0].value - expected).abs() < 1e-4,
         "recorded tempo points are normalised lane values"
+    );
+
+    // A second sample while the tempo is still held moves the touch point; releasing after the hold window writes the
+    // lane's pre-touch base back at the release tick.
+    rack.set_tempo_bpm(200.0);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 18, &[1]));
+    let lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo())
+        .expect("the Tempo lane persists");
+    assert_eq!(
+        lane.points.iter().map(|p| p.tick).collect::<Vec<_>>(),
+        vec![18],
+        "the held second sample moved the touch point"
+    );
+    assert!(
+        (lane.points[0].value - automation::tempo_to_lane(200.0)).abs() < 1e-4,
+        "the moved point carries the second sample"
+    );
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 24, &[1]));
+    let lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo())
+        .expect("the Tempo lane persists");
+    assert!(
+        lane.points
+            .iter()
+            .any(|p| p.tick == 24 && (p.value - automation::tempo_to_lane(120.0)).abs() < 1e-4),
+        "touch release writes the pre-touch manual base at the release tick: {:?}",
+        lane.points
+    );
+
+    // Replace clears a pre-existing Tempo lane on its first touch in the pass, then keeps later touches.
+    controls.mode = RecordMode::Replace;
+    let mut arrangement = Arrangement::default();
+    let mut old_lane = AutomationLane::new(AutomationTarget::Tempo);
+    old_lane
+        .points
+        .push(point(0, automation::tempo_to_lane(150.0), Curve::Linear));
+    old_lane
+        .points
+        .push(point(60, automation::tempo_to_lane(90.0), Curve::Linear));
+    arrangement.rack_automation.push(old_lane);
+    let mut recorder = Recorder::default();
+    recorder.begin(&rack);
+    rack.set_tempo_bpm(180.0);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 12, &[1]));
+    let lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo())
+        .expect("Replace keeps a Tempo lane");
+    assert_eq!(
+        lane.points.iter().map(|p| p.tick).collect::<Vec<_>>(),
+        vec![12],
+        "the first Replace touch drops the old Tempo points"
+    );
+    rack.set_tempo_bpm(190.0);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 18, &[1]));
+    let lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo())
+        .expect("Replace keeps a Tempo lane");
+    assert!(
+        lane.points.iter().all(|p| p.tick == 12 || p.tick == 18),
+        "later touches keep only the pass's points: {:?}",
+        lane.points
+    );
+    assert!(
+        lane.points.iter().all(|p| p.tick != 0 && p.tick != 60),
+        "the old lane points stay cleared"
+    );
+}
+
+#[test]
+fn undo_rec_restores_a_pre_existing_tempo_lane() {
+    use acid_app::record::{Controller, RecordTargets};
+    use acid_app::ui::PanelState;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut panel = PanelState::default();
+    panel.record.targets = RecordTargets {
+        clip: false,
+        song: true,
+    };
+    panel.record.rack_auto = true;
+    panel.record.snap = true;
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(150.0),
+        Curve::Hold,
+    );
+    let original = lane.clone();
+    *rack.arrangement_mut() = Arrangement {
+        rack_automation: vec![lane],
+        ..Default::default()
+    };
+    let mut controller = Controller::new();
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+
+    rack.set_tempo_bpm(180.0);
+    controller.pump(&mut rack, &mut panel);
+    let recorded = rack.arrangement().rack_automation[0].clone();
+    assert_ne!(
+        recorded, original,
+        "the recording pass wrote the new Tempo point into the lane"
+    );
+    assert!(
+        (recorded.points[0].value - automation::tempo_to_lane(180.0)).abs() < 1e-4,
+        "the recorded point is the changed Tempo"
+    );
+
+    controller.request_record(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Idle);
+    assert!(panel.record.undo_available);
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+    assert_eq!(
+        rack.arrangement().rack_automation,
+        vec![original],
+        "UNDO REC restores the pre-existing Tempo lane"
     );
 }
 
@@ -1021,20 +1229,46 @@ fn a_tempo_lane_follows_seek_bar_step_and_loop_wrap() {
         Curve::Hold,
     );
 
-    // Seek to the slower bar: the lane there is 120 BPM, not the stale 240 from bar 0.
+    // One 24k-sample block is half a second, so the 120 BPM second bar advances about a beat (24 ticks), while the
+    // stale 240 BPM from bar 0 would advance 48.
+    let half_second = |rack: &Rack| -> usize {
+        let runtime = rack.song_runtime_arc();
+        let before = runtime.playhead_tick();
+        let mut mixer = Mixer::new(RATE, 24_000, rack.bus(), false);
+        let mut left = vec![0.0f32; 24_000];
+        let mut right = vec![0.0f32; 24_000];
+        mixer.render(&mut left, &mut right);
+        (runtime.playhead_tick() - before) as usize
+    };
+
+    // Seek to the slower bar and publish the playhead, as the transport and timeline controls do: the seek block itself
+    // resolves at the new tick, not the stale 240 from bar 0.
     let rack = tempo_song_rack(pattern, vec![lane.clone()], 6);
     let runtime = rack.song_runtime_arc();
     runtime.set_source(PlaybackSource::Song);
     runtime.request_seek(96);
+    runtime.publish_playhead(96);
     rack.set_transport(Transport::Playing);
-    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
-    render_frames(&mut mixer, BLOCK);
-    let after_seek = runtime.playhead_tick();
-    render_frames(&mut mixer, 96_000);
-    let advanced = runtime.playhead_tick() - after_seek;
+    let advanced = half_second(&rack);
     assert!(
-        (80..=112).contains(&advanced),
-        "the second bar at 120 BPM advances one bar per 96k samples: {advanced}"
+        (20..=28).contains(&advanced),
+        "the seek block at 120 BPM advances about a beat: {advanced}"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0);
+
+    // Bar-step forward from bar 0 to the slower bar 1: `step_playhead` publishes the target tick, so the step block
+    // follows the lane there.
+    let mut rack = tempo_song_rack(pattern, vec![lane.clone()], 6);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    assert_eq!(acid_app::song::step_playhead(&mut rack, 1), 96);
+    assert_eq!(runtime.playhead_tick(), 96);
+    let advanced = half_second(&rack);
+    assert!(
+        (20..=28).contains(&advanced),
+        "the bar-step block at 120 BPM advances about a beat: {advanced}"
     );
     assert_eq!(rack.tempo_bpm(), 120.0);
 
@@ -1078,6 +1312,63 @@ fn a_tempo_lane_follows_seek_bar_step_and_loop_wrap() {
     assert!(
         after_wrap >= 80,
         "after wrap bar 0 runs at the lane's 240 BPM: {after_wrap}"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0);
+}
+
+#[test]
+fn an_unlooped_tempo_lane_reaches_its_song_end_without_a_stale_tempo() {
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    // Fast first bar, manual-paced second: after the song ends the live playhead is back in the second bar, where the
+    // lane equals the manual 120, so the manual tempo applies with no stale 240 from bar 0.
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(240.0),
+        Curve::Hold,
+    );
+    automation::set_point(
+        &mut lane.points,
+        96,
+        automation::tempo_to_lane(120.0),
+        Curve::Hold,
+    );
+    let rack = tempo_song_rack(pattern, vec![lane], 2);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    let mut rendered = 0usize;
+    while !runtime.finished() && rendered < 200_000 {
+        render_frames(&mut mixer, BLOCK);
+        rendered += BLOCK;
+    }
+    assert!(runtime.finished(), "the unlooped two-bar song finished");
+    assert_eq!(rack.tempo_bpm(), 120.0, "the manual tempo base stays put");
+    assert_eq!(
+        rack.transport(),
+        Transport::Playing,
+        "the transport stays playing at song end"
+    );
+    assert!(
+        runtime.playhead_tick() < 192,
+        "the finished playhead does not keep running past the two-bar end: {}",
+        runtime.playhead_tick()
+    );
+    let shown = automation::shown_automation(&rack);
+    assert_eq!(
+        shown.value_for(AutomationTarget::Tempo),
+        Some(automation::tempo_to_lane(120.0)),
+        "the lane at the post-end playhead is the manual BPM, not the stale 240 from bar 0"
+    );
+    let after_end = runtime.playhead_tick();
+    render_frames(&mut mixer, 24_000);
+    let advanced = runtime.playhead_tick() - after_end;
+    assert!(
+        (20..=28).contains(&advanced),
+        "after the song end the blocks advance at the manual 120 BPM: {advanced}"
     );
     assert_eq!(rack.tempo_bpm(), 120.0);
 }

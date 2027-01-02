@@ -1899,36 +1899,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_rack_carries_the_tempo_lane_as_bpm() {
-        let rack = crate::device::Rack::from_saved(&crate::persist::SavedState::default());
-        rack.set_tempo_bpm(120.0);
-        let global = rack.global_arc();
-        let mut compiled = crate::arrangement::CompiledSong::default();
-        let mut lane =
-            crate::automation::AutomationLane::new(crate::automation::AutomationTarget::Tempo);
-        crate::automation::set_point(
-            &mut lane.points,
-            0,
-            crate::automation::tempo_to_lane(240.0),
-            crate::automation::Curve::Hold,
-        );
-        compiled.rack_automation.push(lane);
-        let resolved = resolve_rack(&global, Some(&compiled), Some(0));
-        let bpm = resolved.tempo_bpm.expect("the tempo lane resolves to BPM");
-        assert!((bpm - 240.0).abs() < 1e-3, "lane BPM is 240, got {bpm}");
-        assert_eq!(
-            resolve_rack(&global, Some(&compiled), None).tempo_bpm,
-            None,
-            "no playback tick means the manual tempo applies"
-        );
-        assert_eq!(
-            resolve_rack(&global, None, Some(0)).tempo_bpm,
-            None,
-            "no song means the manual tempo applies"
-        );
-    }
-
-    #[test]
     fn a_mutator_engine_builds() {
         let mut spares: [Option<Delay>; 0] = [];
         let engine = build_engine(EffectKind::Mutator, 48_000.0, &mut spares)

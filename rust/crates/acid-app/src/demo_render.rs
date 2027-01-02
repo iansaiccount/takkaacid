@@ -15,7 +15,7 @@ use acid_core::pattern::Grid;
 use crate::arrangement::TICKS_PER_BAR;
 use crate::audio::MAX_BLOCK;
 use crate::audio::mixer::Mixer;
-use crate::automation::{AutomationLane, AutomationTarget};
+use crate::automation::AutomationLane;
 use crate::demo::Demo;
 use crate::device::{Rack, Transport};
 use crate::kits;
@@ -74,9 +74,11 @@ pub fn render_song(demo: &Demo) -> Rendered {
     let mut samples = Vec::new();
     let mut per_bar = Vec::new();
     let bars = rack.arrangement().end_bar();
-    let tempo_lane = rack.arrangement().rack_automation.iter().find(|lane| {
-        lane.target == AutomationTarget::Tempo && lane.enabled && !lane.points.is_empty()
-    });
+    let tempo_lane = rack
+        .arrangement()
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo() && lane.enabled && !lane.points.is_empty());
     match tempo_lane {
         None => {
             for _ in 0..bars {

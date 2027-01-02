@@ -345,6 +345,34 @@ impl AutomationTarget {
         }
     }
 
+    /// Whether this target is the Tempo lane. Written out as a full match so a new catalogue variant fails to compile
+    /// where the decision is owed.
+    pub fn is_tempo(self) -> bool {
+        match self {
+            AutomationTarget::Tempo => true,
+            AutomationTarget::Knob { .. }
+            | AutomationTarget::Volume { .. }
+            | AutomationTarget::Pan { .. }
+            | AutomationTarget::Swing { .. }
+            | AutomationTarget::Mute { .. }
+            | AutomationTarget::Send { .. }
+            | AutomationTarget::GlobalSend { .. }
+            | AutomationTarget::SendsPre { .. }
+            | AutomationTarget::EqBand { .. }
+            | AutomationTarget::EqOn { .. }
+            | AutomationTarget::EffectKnob { .. }
+            | AutomationTarget::EffectSwitch { .. }
+            | AutomationTarget::EffectOn { .. }
+            | AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. }
+            | AutomationTarget::Unknown => false,
+        }
+    }
+
     /// The catalogue of valid targets for a track (device number and kind) or the rack (`None`).
     pub fn catalogue(device: Option<(usize, DeviceKind)>) -> Vec<AutomationTarget> {
         match device {
@@ -362,7 +390,7 @@ impl AutomationTarget {
                 out.push(AutomationTarget::Pan { device });
                 out.push(AutomationTarget::Swing { device });
                 out.push(AutomationTarget::Mute { device });
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     out.push(AutomationTarget::Send { device, slot });
                     out.push(AutomationTarget::GlobalSend { device, slot });
                 }
@@ -371,11 +399,11 @@ impl AutomationTarget {
                     out.push(AutomationTarget::EqBand { device, band });
                 }
                 out.push(AutomationTarget::EqOn { device });
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::EffectKnob { device, slot, knob });
                     }
-                    for which in 0..2 {
+                    for which in 0..(crate::state::FX_SWITCHES as u8) {
                         out.push(AutomationTarget::EffectSwitch {
                             device,
                             slot,
@@ -394,11 +422,11 @@ impl AutomationTarget {
                     out.push(AutomationTarget::RackEqBand { band });
                 }
                 out.push(AutomationTarget::RackEqOn);
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::RackEffectKnob { slot, knob });
                     }
-                    for which in 0..2 {
+                    for which in 0..(crate::state::FX_SWITCHES as u8) {
                         out.push(AutomationTarget::RackEffectSwitch { slot, which });
                     }
                     out.push(AutomationTarget::RackEffectOn { slot });

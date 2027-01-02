@@ -6,7 +6,6 @@ use std::sync::Arc;
 use eframe::egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::arrangement::{Arrangement, Placement, TICKS_PER_BAR, ticks_per_cell};
-use crate::automation::AutomationTarget;
 use crate::device::Rack;
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::song::PlaybackSource;
@@ -1479,7 +1478,7 @@ pub fn draw(
     let tempo_lane = arrangement
         .rack_automation
         .iter()
-        .find(|lane| lane.target == AutomationTarget::Tempo);
+        .find(|lane| lane.target.is_tempo());
     let now = super::display::format_clock(crate::automation::seconds_at_tick(
         playhead_tick,
         tempo_lane,

@@ -3,18 +3,22 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use acid_app::arrangement::Arrangement;
 use acid_app::audio::MAX_BLOCK;
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
+use acid_app::automation::{self, AutomationLane, AutomationTarget, Curve};
 use acid_app::device::{BusState, DeviceKind, MAX_DEVICES, Rack, Transport};
 use acid_app::effects::{EffectKind, Routing};
 use acid_app::midi::route::InputFilter;
 use acid_app::persist;
+use acid_app::song::{PlaybackSource, SongSync};
 use acid_app::state::{DEFAULT_VOLUME, SharedState};
+use acid_core::bank::PatternBank;
 use acid_core::drums::{DEFAULT_KIT_NAME, Drum, Drums, Kit, default_kit};
 use acid_core::limiter::Limiter;
 use acid_core::param::master_volume;
-use acid_core::pattern::{PATTERN_SLOTS, Pattern, Step};
+use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
 
 /// The rate every renderer here is built at, so a drum machine's samples and the bare `Drums` beside it are the same rate.
@@ -4597,6 +4601,88 @@ fn pump_offset_moves_the_duck_around_the_beat() {
     assert!(
         ratio_near(&dry, &at_quarter, 0.24) > 0.95,
         "and is recovered just before it"
+    );
+}
+
+#[test]
+fn a_tempo_lane_reaches_slot_effects_rack_effects_and_the_pump_through_the_mixer() {
+    // A lane-driven Song render at manual 120 must match the same rack rendered manually at the lane's 240 BPM: the
+    // renderer, both strip effects, the rack effects and the pump clock all read the one effective block BPM.
+    let render = |manual_bpm: f32, with_lane: bool| -> Vec<f32> {
+        let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 1); 16]);
+        let mut rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        state.volume.set(0.25);
+        state.tempo_bpm.set(manual_bpm);
+        state.set_pattern(Arc::new(pattern));
+        state.slots[0].set_kind(EffectKind::Pump);
+        state.slots[0].set_on(true);
+        state.slots[0].set_routing(Routing::Insert);
+        state.slots[0].set_knob(0, 1.0);
+        state.slots[0].set_knob(1, 0.0);
+        state.slots[0].set_knob(2, 0.5);
+        state.sends[0].set(1.0);
+        state.slots[1].set_kind(EffectKind::Delay);
+        state.slots[1].set_on(true);
+        state.slots[1].set_knob(1, 0.2);
+        state.sends[1].set(1.0);
+        state.global_sends[1].set(1.0);
+        let global = rack.global_arc();
+        global.slots[1].set_on(true);
+        global.slots[1].set_knob(1, 0.2);
+        let mut arrangement = Arrangement::default();
+        for bar in 0..4 {
+            assert!(arrangement.place_bank(1, bar, PatternBank::id_of(0)));
+        }
+        if with_lane {
+            let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+            automation::set_point(
+                &mut lane.points,
+                0,
+                automation::tempo_to_lane(240.0),
+                Curve::Hold,
+            );
+            arrangement.rack_automation.push(lane);
+        }
+        *rack.arrangement_mut() = arrangement;
+        let mut sync = SongSync::new();
+        sync.mark_dirty();
+        sync.sync(&rack);
+        let runtime = rack.song_runtime_arc();
+        runtime.set_source(PlaybackSource::Song);
+        runtime.publish_playhead(0);
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, 512, rack.bus(), false);
+        let mut left = vec![0.0f32; 512];
+        let mut right = vec![0.0f32; 512];
+        let mut out = Vec::with_capacity(20_000);
+        while out.len() < 20_000 {
+            mixer.render(&mut left, &mut right);
+            out.extend_from_slice(&left);
+        }
+        out.truncate(20_000);
+        out
+    };
+    let lane = render(120.0, true);
+    let manual_fast = render(240.0, false);
+    let manual_slow = render(120.0, false);
+    let energy: f32 = lane.iter().map(|sample| sample * sample).sum();
+    assert!(energy > 1e-4, "the compared render is not silent: {energy}");
+    let max_diff = |other: &[f32]| -> f32 {
+        lane.iter()
+            .zip(other)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0f32, f32::max)
+    };
+    assert!(
+        max_diff(&manual_slow) > 1e-2,
+        "the lane's 240 BPM changes the mix against manual 120: {}",
+        max_diff(&manual_slow)
+    );
+    assert!(
+        max_diff(&manual_fast) < 1e-3,
+        "the lane-driven mix matches a manual 240 BPM render: {}",
+        max_diff(&manual_fast)
     );
 }
 

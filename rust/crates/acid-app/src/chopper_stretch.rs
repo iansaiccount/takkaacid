@@ -101,7 +101,7 @@ fn tempo_drive(rack: &Rack) -> TempoDrive {
         .arrangement()
         .rack_automation
         .iter()
-        .find(|lane| lane.target == AutomationTarget::Tempo)
+        .find(|lane| lane.target.is_tempo())
     {
         Some(lane) => match (
             lane_value(lane, tick),

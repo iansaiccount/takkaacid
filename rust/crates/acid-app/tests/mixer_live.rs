@@ -3786,6 +3786,94 @@ fn an_automated_rack_eq_knob_and_on_key_obey_the_lane() {
 }
 
 #[test]
+fn an_automated_synced_delay_time_snaps_on_release_during_capture() {
+    use acid_app::record::Phase;
+
+    // The same automated capture drag in FREE (no snap) gives the raw release position; in SYNC the knobs rest on the
+    // nearest catalogue detent instead.
+    let drag = |free: bool| -> f32 {
+        let ctx = Context::default();
+        let shared = SharedState::new();
+        let global = Arc::new(GlobalMix::default());
+        global.slots[1].set_kind(EffectKind::Delay);
+        global.slots[1].set_switch(0, free);
+        let mut panel = PanelState {
+            mixer: true,
+            states: vec![Arc::clone(&shared)],
+            global: Arc::clone(&global),
+            ..PanelState::default()
+        };
+        panel.record.phase = Phase::Recording;
+        panel.record.targets.song = true;
+        panel.record.rack_auto = true;
+        panel.automation.rack.slots[1].knobs[0] = Some(0.2);
+        let band = ui::mixer_panel::band_rects(upper_band());
+        let rect = band.columns[ui::mixer_panel::Column::Slot(1).index()][1].knobs[0];
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            rect.center(),
+            -12.0,
+        );
+        assert!(panel.dirty, "the capture drag wrote the manual base");
+        global.slots[1].knob(0)
+    };
+    let catalogue = acid_core::delay::affordable(acid_app::audio::mixer::DELAY_SECONDS);
+    let raw = drag(true);
+    assert!(
+        catalogue.iter().all(|division| {
+            (raw - acid_core::delay::position_of(*division, catalogue)).abs() > 1e-3
+        }),
+        "the FREE drag releases between detents: {raw}"
+    );
+    let snapped = drag(false);
+    let detent =
+        acid_core::delay::position_of(acid_core::delay::nearest(raw, catalogue), catalogue);
+    assert!(
+        (snapped - detent).abs() < 1e-5,
+        "an automated synced TIME still snaps on release: {snapped} against {detent}"
+    );
+    assert!(
+        (snapped - raw).abs() > 1e-3,
+        "the synced knob did not rest on the raw FREE position: {snapped} against {raw}"
+    );
+}
+
+#[test]
+fn a_mix_frame_without_strips_paints_automated_rack_controls_without_panicking() {
+    use acid_app::automation::EqBand;
+    use acid_app::ui::theme;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: Vec::new(),
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    panel.strip.selected = 2;
+    panel.automation.rack.master = Some(0.8);
+    panel.automation.rack.slots[0].knobs[0] = Some(0.9);
+    panel.automation.rack.slots[0].on = Some(1.0);
+    panel.automation.rack.slots[1].switches[0] = Some(1.0);
+    panel.automation.rack.eq[EqBand::Low.index()] = Some(0.9);
+    panel.automation.rack.eq_on = Some(1.0);
+    let out = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let fader = ui::mixer_panel::master_fader_rect(layout::master_cell(strips_area()), 1.0);
+    let accent = theme::palette(panel.scheme).led_accent;
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(fader)),
+        "the master fader still paints its automated outline with no strip mirror"
+    );
+}
+
+#[test]
 fn the_trk_send_tip_explains_a_midi_slot_has_no_audio_send() {
     let ctx = Context::default();
     let shared = SharedState::new();

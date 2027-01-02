@@ -459,7 +459,7 @@ Five inputs/failure modes the spec implies and the tests must cover:
   gates both `Request::NudgeTempo` and performance `tempo_up`/`tempo_down` before `apply_nudge`, keeping the manual
   writer low-level and leaving manual BPM and `panel.dirty` untouched on refusal. The RACK picker already derives from
   `AutomationTarget::catalogue(None)`, so it offers `TEMPO` and adds its lane with no geometry change; the geometry
-  test now also checks the rack catalogue's 29 keys at 0.65/1/1.6×. Tests: `tests/automation_live.rs`
+  test now also checks the rack catalogue's 30 keys at 0.65/1/1.6×. Tests: `tests/automation_live.rs`
   `rack_lane_picker_offers_tempo_and_adds_its_lane`,
   `a_tempo_lane_drives_the_readout_and_the_nudge_keys_refuse_outside_capture` (driven readout/outline, refused keys,
   capture takeover writing manual BPM while the readout stays driven and no touch latch); `tests/transport_live.rs`
@@ -497,3 +497,54 @@ Five inputs/failure modes the spec implies and the tests must cover:
   only while a song with an active lane is playing, so no existing guide picture is contradictory. Gates:
   `./docs/guide/check.sh` ok; `cargo nextest run --workspace` 3690 passed (1 skipped); `cargo clippy --workspace
   --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
+- Task 7 (review fixes) — done: both independent reviews (`.superpowers/review2.md` and
+  `.superpowers/review1-partial.md`) found no production defect; every actionable finding was fixed on the branch and
+  the report-only nits were either fixed or recorded below.
+  - Review2 #1 / Review1 #6 — removed the duplicate local `accent_rect_strokes`/`walk` shape walker in
+    `tests/automation_live.rs`; the automated tempo-well assertion now filters `common::painted_strokes` by accent.
+  - Review2 #2 / Review1 #6 — `tests/automation.rs::tempo_target_maps_bpm_and_round_trips` no longer pins
+    `catalogue[0]`/`[1]`; it asserts `position(Tempo) == position(Master) + 1`.
+  - Review1 #1 / Review2 #4b — `a_tempo_lane_follows_seek_bar_step_and_loop_wrap` now publishes the playhead on seek
+    and checks the seek block itself over one 24k-sample block, exercises `step_playhead` bar-step into the slower
+    bar and checks the step block, and keeps the loop-wrap case. Added
+    `an_unlooped_tempo_lane_reaches_its_song_end_without_a_stale_tempo` asserting the finished unlooped song stays
+    playing without passing the two-bar end, the lane at the post-end live tick equals the manual 120 BPM (not the
+    stale 240 from bar 0), post-end blocks advance at the manual rate, and the manual base stays put.
+  - Review2 #3 (Review Focus 3) — added `tests/mixer.rs`
+    `a_tempo_lane_reaches_slot_effects_rack_effects_and_the_pump_through_the_mixer`: a lane-driven Song render at
+    manual 120 is compared against the same rack rendered manually at the lane's 240 BPM (with a strip delay, a rack
+    delay and the pump active). Verified by temporary mutation that reverting `render_slot`'s
+    `engine.set(..., bpm)`, `pump_step`'s `effective_bpm`, or `render_rack(..., effective_bpm, ...)` to the manual
+    `rack_bpm`/slot cell each fails the test.
+  - Review1 #2 — added `a_midi_tempo_fader_leaves_a_tempo_lane_and_saved_bpm_alone_while_a_song_plays`: a learned
+    `PerformanceTarget::Tempo` CC arrives through a `Router` while a Song plays under a 240 BPM lane; it writes the
+    manual base, leaves the lane points untouched, `rack_to_saved(&rack).bpm` reflects the manual base only, and
+    playback stays on the lane's 240 BPM.
+  - Review1 #3 — extended `a_recording_pass_captures_a_tempo_move` with a held second sample moving the touch point,
+    touch release writing the pre-touch base at the release tick, and `RecordMode::Replace` clearing a pre-existing
+    Tempo lane on first touch; added `undo_rec_restores_a_pre_existing_tempo_lane` driving the record `Controller`
+    through a `RACK` `AUTO` + `SONG` pass and `UNDO REC`.
+  - Review1 #4 / Review2 #4c — added `tests/mixer_live.rs`
+    `an_automated_synced_delay_time_snaps_on_release_during_capture`, using the same automated capture drag in `FREE`
+    and `SYNC` on a `Row::Global` delay `TIME` to prove the synced release still lands on the catalogue detent.
+  - Review2 #4a — added `tests/mixer_live.rs`
+    `a_mix_frame_without_strips_paints_automated_rack_controls_without_panicking`: a MIX frame with empty `states`,
+    an out-of-range selection and every rack override set draws without panic and paints the master outline.
+  - Review1 #5 — added `tests/persist.rs`
+    `a_version_60_document_with_an_existing_rack_lane_loads_it_unchanged`, keeping a `Master` lane in the v60
+    document and asserting it loads unchanged beside the existing empty-automation v60 case.
+  - Review1 #6 / Review2 #6 — the three new Tempo lane lookups (`chopper_stretch.rs`, `demo_render.rs`,
+    `ui/timeline.rs`) now call a new written-out `AutomationTarget::is_tempo` match instead of `==`; the
+    `catalogue` loops that restated `0..2` now use `state::FX_SLOTS`/`FX_SWITCHES`.
+  - Review1 #7 — removed the duplicate `audio/mixer.rs` unit test `resolve_rack_carries_the_tempo_lane_as_bpm`
+    (its assertions already live in `all_devices_and_synced_effects_use_the_effective_block_tempo`).
+  - Review1 #8 / Review2 nit — reworded `docs/guide/src/29-performance-templates.md` and
+    `docs/guide/src/30-song-and-timeline.md` so the readout shows the driven BPM and the nudges refuse; moved the
+    general takeover paragraph above the tempo/MIX subsection so it reads with the general automation rules; all
+    existing `check.sh` pins remain true. Fixed the stale “29 keys” Progress count to 30.
+  - Report-only nits that stand: `ui::boxed::dial_face` was already recorded as a Task 5 ruling; `bool_key` showing
+    the lane value during capture is Plan Task 5 Step 3 and refreshes from the recorder within a frame; the nudge
+    gate answered in both `ui/tape.rs` and `main.rs` is Plan Task 4 Step 3, sharing `apply_tempo_nudge` in `main`.
+  - Gates after the fixes: `cargo nextest run --workspace` 3696 passed (1 skipped);
+    `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean;
+    `./docs/guide/check.sh` ok.
