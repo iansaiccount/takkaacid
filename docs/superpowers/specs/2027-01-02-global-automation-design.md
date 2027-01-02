@@ -195,25 +195,38 @@ row.
   Paused and Stopped keep the manual atomic. `SharedState::snapshot()` still reads the manual atomic; only the
   renderer's per-block `params` override changes.
 - `chopper_stretch::pump` / `prepare`: when the rack is playing a Song with an active Tempo lane, the HI-Q stretch
-  preparation must use the driven BPM (the renderer will pass that effective BPM to the CHOPPER at the next block,
-  and a stale rendition mismatches `ChopperStretch::matches`). Compute the effective BPM from
+  preparation must follow the driven BPM without a per-frame re-render storm. Policy: compute the effective BPM from
   `automation::shown_automation(rack).value_for(AutomationTarget::Tempo).map(tempo_from_lane)` or the device's manual
-  `tempo_bpm.get()`, and pass it to `prepare`/`render_break`; keep the UI-thread-only preparation and no audio-path
-  work.
+  `tempo_bpm.get()`. When the lane is **flat at the current playhead** (value at the current tick and the next tick
+  agree, or no Tempo lane drives), prepare at that BPM so `ChopperStretch::matches` succeeds and notes play the HI-Q
+  rendition. While the lane is **moving** (a linear/smooth ramp whose value changes across ticks), do not replace the
+  rendition every frame: leave the attached one in place and let the engine's existing tape-speed fallback serve
+  mismatched notes until the tempo settles. This is UI-thread-only work, unchanged in kind; the audio path still only
+  reads the published `Arc` and the existing fallback. Constant-lane preparation and moving-lane no-thrash are pinned by
+  tests, and the guide notes the HI-Q fallback during a moving tempo curve.
 
 ### Tempo readout, nudges, recording
 
 - In `ui::draw_panel`, `state.tempo` is set from the shown Tempo lane converted with `tempo_from_lane`, falling back
-  to `shared.tempo_bpm.get()`. While a lane drives, the tempo display wears the automated ring (the existing
-  `face::paint_automated` treatment over `panel::tempo_display_rect`) and its value is the driven BPM; while stopped
-  or without a lane it shows the manual BPM as today.
+  to `shared.tempo_bpm.get()`. While a lane drives, the tempo display wears an automated rectangular accent outline
+  over `panel::tempo_display_rect` (the existing `face::paint_automated` circle is only for round knob faces; add a
+  rectangular sibling using the same accent ink/stroke as `panel::learn_highlight`) and its value is the driven BPM;
+  while stopped or without a lane it shows the manual BPM as today.
 - The deck's `TEMPO -`/`TEMPO +` arrows, the `shift+up/down` shortcut and the performance tempo up/down requests are
   all gated by one predicate (e.g. a helper in `transport`/`automation` over the rack/panel): when the playing Song's
   Tempo lane drives the tempo and `can_take_over(&record, Tempo)` is false, the nudge is refused (no write, no dirty);
   when a capturing pass has `rack_auto` + `song` (or the control is not automated), the nudge writes the manual BPM
   as before and the recorder captures the move into the Tempo lane. The learned MIDI `TEMPO` fader keeps writing the
   manual base atomic outside the UI gate, as documented for learned controllers.
-- The manual `Rack::tempo_bpm()` / `set_tempo_bpm` path is unchanged; `SavedState::bpm` does not change.
+- The manual `Rack::tempo_bpm()` / `set_tempo_bpm` path is unchanged; `SavedState::bpm` does not change. The
+  external 24-ppqn MIDI clock follower (`midi/route.rs`) keeps writing the manual base atomic exactly as it does now,
+  for the same reason as a learned MIDI tempo fader; a Tempo lane still overrides Song playback, and a capturing pass
+  sees the clock-driven base moves through `read_rack_base(Tempo)` like any other base move. No gate is added on the
+  MIDI thread.
+- Tempo nudges are discrete click/key presses, not pointer holds: `PanelState::automation_touch` is not used to latch
+  the tempo display to the manual base. While a Tempo lane drives, the top-strip readout always shows the lane's
+  driven BPM (following the recorded point once the recorder publishes it); the nudge gate is purely a write/refuse
+  predicate. The only automated indicators are the outline and the driven value/state.
 
 ### Song clock and arranged rendering
 
@@ -245,12 +258,14 @@ row.
   Use the existing `Scope`/`Row` value the band already has, not a second target table.
 - Continuous controls use `face::hand_begin(state, target, base, learning)` and `face::hand_finish` in the same
   pattern as `row_knobs`/`ui/mod.rs`'s `VOLUME`: display `hand.value`, paint the automated ring when
-  `hand.automated`, show `(automated)` in the hover readout, write the manual base only when `hand.editable` /
-  `hand_finish` returns a value, and mark dirty only on a real change. Keep existing snap-on-release behaviour.
-- Discrete keys use the same `hand_begin` predicate: while automated and not capturing they ignore clicks and draw
-  the lane's on/off state; during a capturing pass (`rack_auto` && `targets.song` && `Phase::Recording`) a click
-  writes the manual base so the recorder records it. Non-automatable doors/cycling keys (`1/2`, `SC`, `MOD`, `SOURCE`,
-  heading doors, page switches) stay ordinary controls.
+  `hand.automated` (circle for round knob faces, rectangular accent outline around fader caps/sliders), show
+  `(automated)` in the hover readout, write the manual base only when `hand.editable` / `hand_finish` returns a value,
+  and mark dirty only on a real change. Keep existing snap-on-release behaviour.
+- Discrete keys use the same `hand_begin` predicate: while automated and not capturing they ignore clicks and draw the
+  lane's driven on/off state; during a capturing pass (`rack_auto` && `targets.song` && `Phase::Recording`) a click
+  writes the manual base so the recorder records it. An automated key wears the rectangular accent outline; its
+  tooltip is the plain key tip (keys have no value readout to suffix). Non-automatable doors/cycling keys (`1/2`,
+  `SC`, `MOD`, `SOURCE`, heading doors, page switches) stay ordinary controls.
 - `Row::Track` controls and strip faders/pans/sends/mutes are unchanged this round (`None` automation target), as
   are device rows in the mixer; their audio automation and recording remain as they are.
 
@@ -260,9 +275,9 @@ row.
 | --- | --- |
 | Mapping | `tempo_to_lane`/`tempo_from_lane` endpoints (`40`, `300`), clamping and round-trip; `midi::performance` Tempo read/write agrees with the helpers; catalogue(None) includes `Tempo`; `param_label`/`value_kind`/`is_automatable`/`device`/`with_device` written out; `"tempo"` wire serde round-trip and malformed forms become `Unknown`/dropped; `read_rack_base(Tempo)`, `apply_rack_routing(Tempo)`, `rack_overrides`, `ShownAutomation::value_for(Tempo)` |
 | Recording | `can_take_over` for `Tempo`: needs `rack_auto` + `song`, refuses clip-only / armed / idle; a recording pass with `rack_auto` + `song` captures a manual tempo nudge into `rack_automation` as a Tempo lane (normalised points) and `UNDO REC`/replace paths still work |
-| Playback | `AudioRenderer::render_mono_at` with an override BPM advances the sequencer at the override while the manual atomic is untouched; `Mixer` with a Tempo lane on a playing Song advances the song playhead/bar at the lane BPM, and Pattern playback/stopped uses the manual BPM; synced effect/rack tempo uses the effective BPM; `chopper_stretch::pump` prepares the HI-Q rendition at the driven BPM |
+| Playback | `AudioRenderer::render_mono_at` with an override BPM advances the sequencer at the override while the manual atomic is untouched; `Mixer` with a Tempo lane on a playing Song advances the song playhead/bar at the lane BPM, and Pattern playback/stopped uses the manual BPM; synced effect/rack tempo uses the effective BPM; `chopper_stretch::pump` prepares the HI-Q rendition at the driven BPM when the lane is flat and leaves the rendition alone (existing tape fallback) while the lane is moving, without re-rendering every frame |
 | Time | `seconds_at_tick` equals the exact linear formula with no lane/disabled/empty lane and for a constant lane; a tempo ramp matches a numerical reference; timeline readout shows the curved total/elapsed |
-| UI live | Timeline RACK `LANE` picker offers `TEMPO` and adds/edits a Tempo lane; a Tempo lane drives the top tempo display and automated ring while playing; tempo nudge keys refuse outside a capturing pass and record during one; MIX master fader and representative `Row::Global` effect knob/switch/ON and rack EQ knob/ON show the driven value, refuse the hand, and take over/record during a capturing pass; automated launch ring/`(automated)` tooltip |
+| UI live | Timeline RACK `LANE` picker offers `TEMPO` and adds/edits a Tempo lane; a Tempo lane drives the top tempo display and rectangular automated outline while playing; tempo nudge keys refuse outside a capturing pass and record during one (display stays on the driven BPM, no touch latch); MIX master fader and representative `Row::Global` effect knob/switch/ON and rack EQ knob/ON show the driven value, refuse the hand, and take over/record during a capturing pass; circular ring on dials, rectangular outline on the tempo well/fader/keys, `(automated)` value hover on continuous controls |
 | Persistence | `SAVE_VERSION == 61` pins updated; state with a Tempo lane round-trips; a version-60 document still loads with default/empty automation |
 | Regressions | All 17 existing demo contracts and renders unchanged; existing automation/clip/timeline/mixer unit and live tests green; `./docs/guide/check.sh` green |
 
