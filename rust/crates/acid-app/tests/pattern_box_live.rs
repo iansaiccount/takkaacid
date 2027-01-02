@@ -1304,3 +1304,111 @@ fn the_drum_pattern_box_spans_its_top_row_and_edits_hit_masks() {
         "SHUFFLE in the drum PATTERN box moves the device's swing"
     );
 }
+
+#[test]
+fn shuffle_takes_the_hand_during_a_capturing_recording_pass() {
+    use acid_app::automation::{AutomationTarget, DeviceOverrides, ShownAutomation};
+    use acid_app::record::Phase;
+
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let at = b.shuffle.center();
+
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    panel.automation = ShownAutomation {
+        device: DeviceOverrides {
+            swing: Some(0.2),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.targets.clip = false;
+    panel.record.arms_mut(1).auto = true;
+    assert_eq!(shared.swing.get(), 0.0, "manual base starts at zero");
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![
+            eframe::egui::Event::PointerMoved(at),
+            press(at, Modifiers::default()),
+        ],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![eframe::egui::Event::PointerMoved(
+            at - eframe::egui::vec2(0.0, 30.0),
+        )],
+    );
+    assert!(
+        (shared.swing.get() - (0.2 + 30.0 / 180.0)).abs() < 0.03,
+        "SHUFFLE took over from the lane's 0.2: {}",
+        shared.swing.get()
+    );
+    assert_eq!(
+        panel.automation_touch,
+        Some(AutomationTarget::Swing { device: 1 })
+    );
+    assert!(panel.dirty);
+    let written = shared.swing.get();
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![release(at - eframe::egui::vec2(0.0, 30.0))],
+    );
+    assert_eq!(panel.automation_touch, None);
+    assert!((shared.swing.get() - written).abs() < 1e-6);
+
+    // Outside a capturing pass — here merely Armed — the automated SHUFFLE refuses the hand again.
+    let (mut armed_panel, armed_shared) = face(DeviceKind::Acid);
+    armed_panel.automation = ShownAutomation {
+        device: DeviceOverrides {
+            swing: Some(0.2),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    armed_panel.record.phase = Phase::Armed;
+    armed_panel.record.targets.song = true;
+    armed_panel.record.arms_mut(1).auto = true;
+    let ctx = Context::default();
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut armed_panel,
+        &armed_shared,
+        vec![],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut armed_panel,
+        &armed_shared,
+        vec![
+            eframe::egui::Event::PointerMoved(at),
+            press(at, Modifiers::default()),
+        ],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut armed_panel,
+        &armed_shared,
+        vec![eframe::egui::Event::PointerMoved(
+            at - eframe::egui::vec2(0.0, 30.0),
+        )],
+    );
+    assert_eq!(armed_shared.swing.get(), 0.0, "Armed still refuses");
+    assert_eq!(armed_panel.automation_touch, None);
+    assert!(!armed_panel.dirty);
+}

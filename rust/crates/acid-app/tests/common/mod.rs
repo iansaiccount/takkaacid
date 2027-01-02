@@ -56,7 +56,6 @@ pub fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
         kind,
         number: 1,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,
@@ -322,6 +321,41 @@ pub fn wheel_in(
     );
 }
 
+/// A wheel by a full delta vector over `at` in a caller-chosen window, then enough idle frames for egui's
+/// smooth scroll to settle into whole rows.
+pub fn wheel_delta_in(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    delta: eframe::egui::Vec2,
+) {
+    run_in(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at)],
+    );
+    run_in(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta,
+            phase: eframe::egui::TouchPhase::Move,
+            source: eframe::egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::default(),
+        }],
+    );
+    for _ in 0..30 {
+        run_in(ctx, screen_rect, panel, shared, Vec::new());
+    }
+}
+
 /// The centre of row `n` of the window: the row's name, which loads what its tag says.
 pub fn row_centre(n: usize) -> Pos2 {
     rects().row(n).center()
@@ -486,6 +520,21 @@ pub fn painted_rects(
         walk(&clipped.shape, &mut out);
     }
     out
+}
+
+/// The painted 3-px scrollbar thumbs on the right edge of `list` at `scale`.
+pub fn scrollbar_thumbs(output: &eframe::egui::FullOutput, list: Rect, scale: f32) -> Vec<Rect> {
+    painted_rects(output)
+        .into_iter()
+        .filter(|(rect, _)| {
+            (rect.width() - 3.0 * scale).abs() < 0.05
+                && rect.left() >= list.right() - 4.5 * scale
+                && rect.right() <= list.right() + 0.01
+                && rect.top() >= list.top()
+                && rect.bottom() <= list.bottom() + 0.01
+        })
+        .map(|(rect, _)| rect)
+        .collect()
 }
 
 /// Every path shape one frame painted, as its points: the walker for a shape-drawn marker that is neither a rect nor text.

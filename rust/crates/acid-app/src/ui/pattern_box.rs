@@ -20,8 +20,8 @@ use crate::state::SharedState;
 
 use super::controls::{Key, held_label, learn_pick, switch_key};
 use super::{
-    PanelState, actions, arrow_selector, boxed, clear, display, layout, learn, panel, random_box,
-    section_box, theme, tips, transport,
+    PanelState, actions, arrow_selector, boxed, clear, display, face, layout, learn, panel,
+    random_box, section_box, theme, tips, transport,
 };
 
 /// The `PATTERN` box's geometry, in window pixels. On `DRUMS` the octave selector's fields are `Rect::NOTHING` and the
@@ -502,19 +502,23 @@ fn draw_shuffle(
     performance: &midi::performance::PerformanceState,
 ) {
     let before_swing = shared.swing.get();
-    let auto_swing = state.automation.device.swing;
-    let shown = auto_swing.unwrap_or(before_swing);
-    let mut swing = before_swing;
-    let mut scratch = shown;
-    let swing_target = midi::performance::PerformanceTarget::Swing { device };
-    let response = {
-        let value = if learning || auto_swing.is_some() {
-            &mut scratch
-        } else {
-            &mut swing
-        };
-        random_box::perform_knob(ui, cell, band_height, s, "shuffle", "SHUFFLE", value, p)
+    let auto_target = crate::automation::AutomationTarget::Swing {
+        device: state.face_device_number(),
     };
+    let hand = face::hand_begin(state, auto_target, before_swing, learning);
+    let mut value = hand.value;
+    let swing_target = midi::performance::PerformanceTarget::Swing { device };
+    let response = random_box::perform_knob(
+        ui,
+        cell,
+        band_height,
+        s,
+        "shuffle",
+        "SHUFFLE",
+        &mut value,
+        p,
+    );
+    let shown = if hand.editable { value } else { hand.value };
     learn::hover_value(
         &response,
         state,
@@ -524,11 +528,7 @@ fn draw_shuffle(
             format!(
                 "{:.0}%{}",
                 shown.clamp(0.0, 1.0) * 100.0,
-                if auto_swing.is_some() {
-                    " (automated)"
-                } else {
-                    ""
-                }
+                if hand.automated { " (automated)" } else { "" }
             )
         },
     );
@@ -537,8 +537,10 @@ fn draw_shuffle(
     }
     if learning {
         learn_pick(ui, state, performance, "learn-shuffle", cell, swing_target);
-    } else if auto_swing.is_none() && swing != before_swing {
-        shared.swing.set(swing.clamp(0.0, 1.0));
+    } else if let Some(published) = face::hand_finish(state, auto_target, &hand, &response, value)
+        && published != before_swing
+    {
+        shared.swing.set(published.clamp(0.0, 1.0));
         state.dirty = true;
     }
 }

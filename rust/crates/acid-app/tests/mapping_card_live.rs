@@ -29,7 +29,6 @@ fn strip_cell(number: usize, name: &str, kind: DeviceKind) -> StripCell {
         kind,
         number,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

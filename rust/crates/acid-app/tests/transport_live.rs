@@ -186,7 +186,6 @@ fn the_bottom_actions_dispatch_their_actions() {
                 kind: DeviceKind::PolySampler,
                 number: 1,
                 scheme: Scheme::Black,
-                running: false,
                 muted: false,
                 key_locked: false,
                 auto_locked: false,

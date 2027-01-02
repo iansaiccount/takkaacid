@@ -41,7 +41,6 @@ fn panel_with_card(index: usize, kind: DeviceKind) -> PanelState {
             kind: DeviceKind::Acid,
             number,
             scheme: Scheme::Black,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,

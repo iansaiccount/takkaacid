@@ -286,10 +286,15 @@ fn apply_performance_requests(
     }
     if let Some(slot) = requests.device_slot
         && slot < rack.devices().len()
-        && rack.selected() != slot
     {
-        rack.select(slot);
-        switched = true;
+        if rack.selected() != slot {
+            rack.select(slot);
+            switched = true;
+        } else {
+            // Focusing the device already on the panel still leaves RACK in an open timeline; there is no switch for
+            // `switched_device` to announce, so the timeline follow happens here.
+            sync_timeline_device(panel, rack.device().number);
+        }
     }
     if requests.record {
         panel.transport_request = Some(panel_ui::transport::Request::Record);
@@ -2217,13 +2222,27 @@ impl TakkaApp {
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
         self.panel.automation = acid_app::automation::shown_automation(&self.rack);
-        if self.panel.timeline || self.panel.bar_edit.is_some() {
-            panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
-        }
+        mirror_timeline_face(&self.rack, &mut self.panel);
         self.panel.performance.publish_note_focus();
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
+    }
+}
+
+/// Mirror the timeline face while it is up; closing it clears `MAX` so reopening starts unmaximised.
+fn mirror_timeline_face(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
+    if panel.timeline || panel.bar_edit.is_some() {
+        panel_ui::timeline::mirror(rack, &mut panel.timeline_view);
+    } else {
+        panel.timeline_view.set_auto_max(false);
+    }
+}
+
+/// Keep the timeline face's selected device in step with a device selected outside the lane grid.
+fn sync_timeline_device(panel: &mut panel_ui::PanelState, number: usize) {
+    if panel.timeline {
+        panel.timeline_view.select_device(number);
     }
 }
 
@@ -2241,7 +2260,6 @@ fn strip_cell(
         number: device.number,
         // Each cell wears its own device's colours: the strip is the legend of the rack.
         scheme: device.scheme,
-        running: device.state.is_playing(),
         muted: device.state.is_muted(),
         key_locked: performance.keyboard_locked(device.number),
         auto_locked: performance.automation_locked(device.number),
@@ -2502,6 +2520,8 @@ impl TakkaApp {
             .performance()
             .set_focus_device(self.rack.device().number);
         self.pending_patterns.clear();
+        let number = self.rack.device().number;
+        sync_timeline_device(&mut self.panel, number);
     }
 
     /// Throw away the open patch draft: remove its staged WAVs or pending folder, restore the compiled original and its
@@ -3536,8 +3556,10 @@ impl TakkaApp {
                         self.panel.close_device_card();
                         // Removing a device at or before the selection silently puts another machine on the panel, and that is a
                         // change of selection that never goes through `Request::Select` — so `bank_file`, which is about one
-                        // device's bank, is cleared here too.
+                        // device's bank, is cleared here too, and the timeline follows the new selection.
                         self.panel.songs.bank_file = None;
+                        let number = self.rack.device().number;
+                        sync_timeline_device(&mut self.panel, number);
                     }
                     Err(device::RemoveError::LastDevice) => {
                         self.notice("the last device cannot go".to_string())
@@ -4259,7 +4281,9 @@ mod tests {
     use acid_core::factory::launcher;
     use std::sync::Arc;
 
-    use super::{Midi, apply_performance_requests, apply_set_kind, still_wanted};
+    use super::{
+        Midi, apply_performance_requests, apply_set_kind, mirror_timeline_face, still_wanted,
+    };
 
     /// The request drain is the seam between the MIDI thread and `main`: a Play request starts the rack,
     /// a device focus selects that slot and reports the switch, and a pattern request lands on the bar queue.
@@ -4290,6 +4314,151 @@ mod tests {
         };
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
+    }
+    /// A MIDI focus on the device already on the panel does not report a switch, but it still clears `RACK` in an open
+    /// timeline face; an invalid slot leaves the face alone.
+    #[test]
+    fn midi_focus_on_the_current_device_clears_rack_without_reporting_a_switch() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::Requests;
+        use acid_app::persist::SavedState;
+        use acid_app::ui::PanelState;
+
+        let mut rack = Rack::from_saved(&SavedState::default());
+        rack.add(DeviceKind::Acid).expect("room for two devices");
+        let number = rack.device().number;
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(number);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((number, 0));
+        panel.timeline_view.selected_lane = 1;
+        panel.timeline_view.selected_point = Some(0);
+        panel.timeline_view.lane_scroll = 1;
+
+        let focused = Requests {
+            device_slot: Some(rack.selected()),
+            ..Default::default()
+        };
+        assert!(!apply_performance_requests(&mut rack, &mut panel, focused));
+        assert!(!panel.timeline_view.selected_rack, "focus clears RACK");
+        assert_eq!(panel.timeline_view.selected_device, Some(number));
+        assert_eq!(
+            panel.timeline_view.selected_placement,
+            Some((number, 0)),
+            "the same device keeps its clip placement"
+        );
+        assert_eq!(panel.timeline_view.selected_lane, 1);
+        assert_eq!(panel.timeline_view.selected_point, Some(0));
+        assert_eq!(panel.timeline_view.lane_scroll, 1);
+
+        panel.timeline_view.selected_rack = true;
+        let invalid = Requests {
+            device_slot: Some(99),
+            ..Default::default()
+        };
+        assert!(!apply_performance_requests(&mut rack, &mut panel, invalid));
+        assert!(
+            panel.timeline_view.selected_rack,
+            "an out-of-range slot does nothing"
+        );
+    }
+
+    /// `sync_timeline_device` follows the selected device into an open timeline face, clearing RACK and the clip
+    /// placement only when the device changes, and leaves a closed face untouched.
+    #[test]
+    fn sync_timeline_device_follows_the_open_face_and_leaves_it_alone_when_closed() {
+        use acid_app::ui::PanelState;
+
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(1);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((1, 0));
+        panel.timeline_view.selected_lane = 2;
+        panel.timeline_view.selected_point = Some(4);
+        panel.timeline_view.lane_scroll = 2;
+        panel.timeline_view.lane_scroll_accum = 7.0;
+        panel.timeline_view.env_lane = 1;
+        panel.timeline_view.env_point = Some(3);
+        panel.timeline_view.env_scroll = 1;
+        panel.timeline_view.env_scroll_accum = 5.0;
+
+        // Same device: RACK clears, the clip placement and lane selection survive.
+        super::sync_timeline_device(&mut panel, 1);
+        assert_eq!(panel.timeline_view.selected_device, Some(1));
+        assert!(!panel.timeline_view.selected_rack, "sync clears RACK");
+        assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+        assert_eq!(panel.timeline_view.selected_lane, 2);
+        assert_eq!(panel.timeline_view.lane_scroll, 2);
+
+        // Different device: RACK clears along with placement and the lane/clip-envelope selection and scroll.
+        super::sync_timeline_device(&mut panel, 2);
+        assert_eq!(panel.timeline_view.selected_device, Some(2));
+        assert!(!panel.timeline_view.selected_rack);
+        assert_eq!(panel.timeline_view.selected_placement, None);
+        assert_eq!(panel.timeline_view.selected_lane, 0);
+        assert_eq!(panel.timeline_view.selected_point, None);
+        assert_eq!(panel.timeline_view.lane_scroll, 0);
+        assert_eq!(panel.timeline_view.lane_scroll_accum, 0.0);
+        assert_eq!(panel.timeline_view.env_lane, 0);
+        assert_eq!(panel.timeline_view.env_point, None);
+        assert_eq!(panel.timeline_view.env_scroll, 0);
+        assert_eq!(panel.timeline_view.env_scroll_accum, 0.0);
+
+        // Closed: the face is not touched at all.
+        panel.timeline = false;
+        panel.timeline_view.selected_device = Some(2);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((2, 0));
+        super::sync_timeline_device(&mut panel, 3);
+        assert_eq!(panel.timeline_view.selected_device, Some(2));
+        assert!(panel.timeline_view.selected_rack);
+        assert_eq!(panel.timeline_view.selected_placement, Some((2, 0)));
+    }
+
+    /// Closing the timeline face clears `MAX`, so reopening it starts unmaximised while the editor is open.
+    #[test]
+    fn closing_the_timeline_face_clears_max_so_reopening_starts_unmaximised() {
+        use acid_app::arrangement::Arrangement;
+        use acid_app::automation::{AutomationLane, AutomationTarget};
+        use acid_app::device::Rack;
+        use acid_app::persist::SavedState;
+        use acid_app::ui::PanelState;
+
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let mut arrangement = Arrangement::default();
+        arrangement
+            .track_mut_or_insert(1)
+            .automation
+            .push(AutomationLane::new(AutomationTarget::Volume { device: 1 }));
+        *rack.arrangement_mut() = arrangement;
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(1);
+        panel.timeline_view.auto_max = true;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(
+            panel.timeline_view.auto_max,
+            "the open timeline face keeps MAX"
+        );
+
+        panel.timeline = false;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(!panel.timeline_view.auto_max, "closing the face clears MAX");
+
+        panel.timeline = true;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(
+            !panel.timeline_view.auto_max,
+            "reopening the timeline face starts unmaximised"
+        );
     }
     /// `NEW` replaces the whole session with the single-303 starter a first run opens on, named `New song` and unsaved,
     /// from any face — not just the selected device.
@@ -5604,7 +5773,6 @@ mod tests {
                         kind: DeviceKind::Acid,
                         number: rack.devices()[0].number,
                         scheme: acid_app::device::Scheme::Black,
-                        running: false,
                         muted: false,
                         key_locked: false,
                         auto_locked: false,
@@ -5614,7 +5782,6 @@ mod tests {
                         kind: DeviceKind::Drums,
                         number: drum_number,
                         scheme: acid_app::device::Scheme::Black,
-                        running: false,
                         muted: false,
                         key_locked: false,
                         auto_locked: false,

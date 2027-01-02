@@ -1343,6 +1343,104 @@ pub struct ShownAutomation {
     pub rack: RackOverrides,
 }
 
+impl ShownAutomation {
+    /// The value the song is driving `target` to at this playhead, if any.
+    pub fn value_for(&self, target: AutomationTarget) -> Option<f32> {
+        match target {
+            AutomationTarget::Knob { knob, .. } => self.device.knob(knob),
+            AutomationTarget::Volume { .. } => self.strip.volume,
+            AutomationTarget::Pan { .. } => self.strip.pan,
+            AutomationTarget::Swing { .. } => self.device.swing,
+            AutomationTarget::Mute { .. } => self.strip.mute,
+            AutomationTarget::Send { slot, .. } => {
+                self.strip.sends.get(slot as usize).copied().flatten()
+            }
+            AutomationTarget::GlobalSend { slot, .. } => self
+                .strip
+                .global_sends
+                .get(slot as usize)
+                .copied()
+                .flatten(),
+            AutomationTarget::SendsPre { .. } => self.strip.sends_pre,
+            AutomationTarget::EqBand { band, .. } => {
+                self.strip.eq.get(band.index()).copied().flatten()
+            }
+            AutomationTarget::EqOn { .. } => self.strip.eq_on,
+            AutomationTarget::EffectKnob { slot, knob, .. } => self
+                .strip
+                .slots
+                .get(slot as usize)
+                .and_then(|slot| slot.knobs.get(knob as usize))
+                .copied()
+                .flatten(),
+            AutomationTarget::EffectSwitch { slot, which, .. } => self
+                .strip
+                .slots
+                .get(slot as usize)
+                .and_then(|slot| slot.switches.get(which as usize))
+                .copied()
+                .flatten(),
+            AutomationTarget::EffectOn { slot, .. } => {
+                self.strip.slots.get(slot as usize).and_then(|slot| slot.on)
+            }
+            AutomationTarget::Master => self.rack.master,
+            AutomationTarget::RackEqBand { band } => {
+                self.rack.eq.get(band.index()).copied().flatten()
+            }
+            AutomationTarget::RackEqOn => self.rack.eq_on,
+            AutomationTarget::RackEffectKnob { slot, knob } => self
+                .rack
+                .slots
+                .get(slot as usize)
+                .and_then(|slot| slot.knobs.get(knob as usize))
+                .copied()
+                .flatten(),
+            AutomationTarget::RackEffectSwitch { slot, which } => self
+                .rack
+                .slots
+                .get(slot as usize)
+                .and_then(|slot| slot.switches.get(which as usize))
+                .copied()
+                .flatten(),
+            AutomationTarget::RackEffectOn { slot } => {
+                self.rack.slots.get(slot as usize).and_then(|slot| slot.on)
+            }
+            AutomationTarget::Unknown => None,
+        }
+    }
+}
+
+/// Whether a live recording pass captures `target`, so an automated control takes the hand.
+pub fn can_take_over(controls: &record::Controls, target: AutomationTarget) -> bool {
+    if controls.phase != record::Phase::Recording || !target.is_automatable() {
+        return false;
+    }
+    match target {
+        AutomationTarget::Knob { device, .. }
+        | AutomationTarget::Volume { device }
+        | AutomationTarget::Pan { device }
+        | AutomationTarget::Swing { device }
+        | AutomationTarget::Mute { device }
+        | AutomationTarget::Send { device, .. }
+        | AutomationTarget::GlobalSend { device, .. }
+        | AutomationTarget::SendsPre { device }
+        | AutomationTarget::EqBand { device, .. }
+        | AutomationTarget::EqOn { device }
+        | AutomationTarget::EffectKnob { device, .. }
+        | AutomationTarget::EffectSwitch { device, .. }
+        | AutomationTarget::EffectOn { device, .. } => {
+            controls.arms_for(device).auto && (controls.targets.song || controls.targets.clip)
+        }
+        AutomationTarget::Master
+        | AutomationTarget::RackEqBand { .. }
+        | AutomationTarget::RackEqOn
+        | AutomationTarget::RackEffectKnob { .. }
+        | AutomationTarget::RackEffectSwitch { .. }
+        | AutomationTarget::RackEffectOn { .. } => controls.rack_auto && controls.targets.song,
+        AutomationTarget::Unknown => false,
+    }
+}
+
 /// The selected device's and the rack's overrides at the current playhead, empty while stopped.
 /// The audio path's own resolution is the rule, so the face and the sound cannot disagree.
 pub fn shown_automation(rack: &Rack) -> ShownAutomation {

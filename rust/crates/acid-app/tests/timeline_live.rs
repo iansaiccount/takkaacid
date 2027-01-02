@@ -1074,6 +1074,307 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
 }
 
 #[test]
+fn clicking_a_lane_bar_area_on_the_same_device_keeps_lane_selection_and_clears_placement() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_rack = true;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.lane_scroll = 1;
+    panel.timeline_view.lane_scroll_accum = 3.0;
+    panel.timeline_view.env_lane = 1;
+    panel.timeline_view.env_point = Some(0);
+    panel.timeline_view.env_scroll = 1;
+    let a = area();
+    let scale = s();
+    let lane = timeline::lane_rect(a, scale, 0, false);
+    let at = Pos2::new(
+        timeline::bar_x(a, scale, 4, 0) + timeline::bar_width(scale) * 0.5,
+        lane.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(
+        !panel.timeline_view.selected_rack,
+        "a lane click leaves RACK"
+    );
+    assert_eq!(
+        panel.timeline_view.selected_placement, None,
+        "a lane click still clears the clip placement"
+    );
+    assert_eq!(panel.timeline_view.selected_lane, 1);
+    assert_eq!(panel.timeline_view.selected_point, Some(0));
+    assert_eq!(panel.timeline_view.lane_scroll, 1);
+    assert_eq!(panel.timeline_view.lane_scroll_accum, 3.0);
+    assert_eq!(panel.timeline_view.env_lane, 1);
+    assert_eq!(panel.timeline_view.env_point, Some(0));
+    assert_eq!(panel.timeline_view.env_scroll, 1);
+    assert_eq!(panel.timeline_view.selected_bar, 4);
+    assert_eq!(panel.strip.selected, 0);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(0))
+    );
+}
+
+#[test]
+fn clicking_a_lane_on_a_new_device_resets_the_envelope_selection_and_scroll() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let mut arrangement = rack.arrangement().clone();
+    arrangement.place_bank(2, 0, id(0, 0));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.lane_scroll = 1;
+    panel.timeline_view.env_lane = 1;
+    panel.timeline_view.env_point = Some(0);
+    panel.timeline_view.env_scroll = 1;
+    panel.timeline_view.env_scroll_accum = 2.0;
+    let a = area();
+    let scale = s();
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
+    let at = Pos2::new(
+        timeline::bar_x(a, scale, 3, 0) + timeline::bar_width(scale) * 0.5,
+        lane2.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, None);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.selected_point, None);
+    assert_eq!(panel.timeline_view.lane_scroll, 0);
+    assert_eq!(panel.timeline_view.env_lane, 0);
+    assert_eq!(panel.timeline_view.env_point, None);
+    assert_eq!(panel.timeline_view.env_scroll, 0);
+    assert_eq!(panel.timeline_view.env_scroll_accum, 0.0);
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1))
+    );
+}
+
+#[test]
+fn rack_row_and_rack_auto_clicks_keep_the_clip_placement_and_lane_scroll() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.lane_scroll = 1;
+    let a = area();
+    let scale = s();
+    let rack_row = timeline::rack_row_rect(a, scale);
+    let row_click = Pos2::new(rack_row.right() - 4.0 * scale, rack_row.center().y);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        row_click,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.selected_point, None);
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+    assert_eq!(panel.timeline_view.lane_scroll, 1);
+
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    let rack_auto = timeline::rack_auto_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        rack_auto,
+        Modifiers::default(),
+    );
+    assert!(panel.record.rack_auto);
+    assert!(panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.selected_point, None);
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+    assert_eq!(panel.timeline_view.lane_scroll, 1);
+}
+
+#[test]
+fn clicking_a_lane_name_chip_selects_that_lane_without_moving_the_bar() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let mut arrangement = rack.arrangement().clone();
+    arrangement.place_bank(2, 0, id(0, 0));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_bar = 4;
+    panel.timeline_view.selected_rack = true;
+    let a = area();
+    let scale = s();
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
+    let chip = Pos2::new(lane2.left() + 4.0 * scale, lane2.center().y);
+    assert!(
+        chip.x < timeline::lane_note_cell(lane2, scale).left() - 2.0 * scale,
+        "the click lands on the name chip, left of the arm icons"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        chip,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, None);
+    assert_eq!(
+        panel.timeline_view.selected_bar, 4,
+        "a name-chip click leaves the bar where it was"
+    );
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "a name-chip click asks the rack to select that device"
+    );
+}
+
+#[test]
+fn clicking_a_lane_arm_cell_toggles_only_its_arm() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    let a = area();
+    let scale = s();
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
+    let auto = timeline::lane_auto_cell(lane2, scale);
+    let note = timeline::lane_note_cell(lane2, scale);
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        auto.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.record.arms_for(2).auto);
+    assert_eq!(
+        panel.timeline_view.selected_device,
+        Some(1),
+        "the auto arm click does not select lane 2"
+    );
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.strip.selected, 0);
+    assert_eq!(panel.device_request, None);
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        note.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.record.arms_for(2).note);
+    assert!(panel.record.arms_for(2).auto);
+    assert_eq!(
+        panel.timeline_view.selected_device,
+        Some(1),
+        "the note arm click does not select lane 2"
+    );
+    assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn select_device_clears_rack_and_only_resets_on_a_new_device() {
+    let mut view = timeline::View::default();
+    view.selected_device = Some(1);
+    view.selected_rack = true;
+    view.selected_placement = Some((1, 0));
+    view.selected_lane = 2;
+    view.selected_point = Some(4);
+    view.lane_scroll = 2;
+    view.lane_scroll_accum = 7.0;
+    view.env_lane = 1;
+    view.env_point = Some(3);
+    view.env_scroll = 1;
+    view.env_scroll_accum = 5.0;
+
+    // Same device: RACK clears, placement, lane selection and envelope selection survive.
+    view.select_device(1);
+    assert_eq!(view.selected_device, Some(1));
+    assert!(!view.selected_rack);
+    assert_eq!(view.selected_placement, Some((1, 0)));
+    assert_eq!(view.selected_lane, 2);
+    assert_eq!(view.selected_point, Some(4));
+    assert_eq!(view.lane_scroll, 2);
+    assert_eq!(view.lane_scroll_accum, 7.0);
+    assert_eq!(view.env_lane, 1);
+    assert_eq!(view.env_point, Some(3));
+    assert_eq!(view.env_scroll, 1);
+    assert_eq!(view.env_scroll_accum, 5.0);
+
+    // Different device: RACK clears with placement and the lane/envelope selection and scroll.
+    view.select_device(2);
+    assert_eq!(view.selected_device, Some(2));
+    assert!(!view.selected_rack);
+    assert_eq!(view.selected_placement, None);
+    assert_eq!(view.selected_lane, 0);
+    assert_eq!(view.selected_point, None);
+    assert_eq!(view.lane_scroll, 0);
+    assert_eq!(view.lane_scroll_accum, 0.0);
+    assert_eq!(view.env_lane, 0);
+    assert_eq!(view.env_point, None);
+    assert_eq!(view.env_scroll, 0);
+    assert_eq!(view.env_scroll_accum, 0.0);
+}
+
+#[test]
 fn clicking_a_clip_selects_its_device_too() {
     let mut rack = rack_with_lanes();
     rack.duplicate(0).expect("room for a second device");
@@ -1161,7 +1462,6 @@ fn opening_roll_or_mix_closes_the_timeline_face() {
             kind: device.kind(),
             number: device.number,
             scheme: device.scheme,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,

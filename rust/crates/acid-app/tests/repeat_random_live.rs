@@ -116,7 +116,6 @@ fn focused_panel(rack: &Rack, index: usize) -> PanelState {
         kind: device.kind(),
         number: device.number,
         scheme: device.scheme,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

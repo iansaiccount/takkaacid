@@ -1,8 +1,11 @@
-//! The strip: one cell per device above the top strip — its name, its play lamp, its KEY LOCK, AUTO LOCK, SOLO and MUTE
-//! keys, and a border on the one the panel is showing — plus the `+` that adds another.
+//! The strip: one cell per device above the top strip — its name, its external MIDI activity lamp, its KEY LOCK, AUTO
+//! LOCK, SOLO and MUTE keys, and a border on the one the panel is showing — plus the `+` that adds another.
 //!
 //! The strip paints and asks; it never changes the rack. `main` fills `PanelState::strip` from the rack every frame and
 //! drains `PanelState::device_request` after the frame, so the panel cannot index a device `main` has already removed.
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, Pos2, Rect, Sense};
 
@@ -21,8 +24,6 @@ pub struct StripCell {
     pub number: usize,
     /// Which way round that device paints its face. The cell wears it, so the strip reads as the legend of what is where.
     pub scheme: crate::device::Scheme,
-    /// That device's transport, not the rack's: one lamp per machine.
-    pub running: bool,
     pub muted: bool,
     /// Whether this device is in the rack's keyboard-lock chain, mirrored from the performance state.
     pub key_locked: bool,
@@ -37,6 +38,52 @@ pub struct Strip {
     /// Which cell is on the panel. `draw_panel` clamps it into range before anything draws, because `main` owns the list
     /// and the panel may be a frame behind a removal.
     pub selected: usize,
+}
+
+/// How long a cell's MIDI activity lamp stays lit after the counter advances, in milliseconds.
+pub const MIDI_LAMP_HOLD_MS: u64 = 150;
+
+/// Tracks each device's external MIDI activity counter and how long its lamp stays lit.
+///
+/// `main` fills `PanelState::states` from the rack and the MIDI thread increments each device's counter; the strip
+/// painter feeds the counter here every frame. The tracker keeps only per-number bookkeeping, so nothing on the audio
+/// path is involved and no allocation happens on the MIDI thread.
+#[derive(Clone, Debug, Default)]
+pub struct MidiLamps {
+    devices: BTreeMap<usize, Lamp>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Lamp {
+    seen: u64,
+    lit_until: Option<Instant>,
+}
+
+impl MidiLamps {
+    /// Light `number`'s lamp for the hold window when `counter` has advanced past what this tracker saw.
+    ///
+    /// A counter of zero with no advance never lights. A counter that goes backwards (the device state was replaced)
+    /// resets the tracker and clears the lamp without lighting it.
+    pub fn lit(&mut self, number: usize, counter: u64, now: Instant) -> bool {
+        let lamp = self.devices.entry(number).or_default();
+        if counter < lamp.seen {
+            lamp.seen = counter;
+            lamp.lit_until = None;
+            return false;
+        }
+        if counter > lamp.seen {
+            lamp.seen = counter;
+            lamp.lit_until = Some(now + Duration::from_millis(MIDI_LAMP_HOLD_MS));
+        }
+        match lamp.lit_until {
+            Some(until) if now < until => true,
+            Some(_) => {
+                lamp.lit_until = None;
+                false
+            }
+            None => false,
+        }
+    }
 }
 
 /// The drag on the strip while one is up: the **number** of the machine being carried, and the cell it is over now.
@@ -86,8 +133,8 @@ pub fn drop_marker(cells: &[Rect], from: usize, over: usize, s: f32) -> Option<[
     ])
 }
 
-/// The play lamp: between the name and the lock keys, vertically centred. A circle, because the face may not use a font
-/// glyph for "this one is running".
+/// The MIDI activity lamp: between the name and the lock keys, vertically centred. A circle, because the face may not use
+/// a font glyph for "this one is receiving MIDI".
 pub fn lamp_rect(cell: Rect) -> Rect {
     let pad = cell.height() * PAD;
     let radius = cell.height() * PAD;
@@ -174,6 +221,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     ui.painter().rect_filled(area, 4.0 * s, p.well);
 
     let font = theme::legend(11.0 * s);
+    let now = Instant::now();
     let learning = learn::active(state.learn);
     let performance = std::sync::Arc::clone(&state.performance);
     let cells = layout::strip_cells(area);
@@ -184,6 +232,11 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             continue;
         };
         let selected = index == state.strip.selected;
+        let counter = state
+            .states
+            .get(index)
+            .map_or(0, |shared| shared.midi_activity());
+        let lamp_lit = state.midi_lamps.lit(cell.number, counter, now);
         let focus_target = crate::midi::performance::PerformanceTarget::FocusDevice(index);
         let mute_target = crate::midi::performance::PerformanceTarget::Mute {
             device: crate::midi::performance::DeviceScope::Device(cell.number),
@@ -250,7 +303,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             painter.circle_filled(
                 lamp.center(),
                 lamp.width() * 0.5,
-                if cell.running { p.led_on } else { p.led_off },
+                if lamp_lit { p.led_on } else { p.led_off },
             );
             locks::paint_lock_key(
                 painter,
@@ -734,6 +787,101 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A zero counter never lights, and a counter advance lights for exactly the hold window before clearing.
+    #[test]
+    fn a_lamp_lights_on_advance_for_the_hold_then_clears() {
+        let t0 = Instant::now();
+        let mut lamps = MidiLamps::default();
+        assert!(!lamps.lit(1, 0, t0), "an initial zero counter stays dark");
+        assert!(
+            !lamps.lit(1, 0, t0 + Duration::from_secs(1)),
+            "and still dark however long the frame waits"
+        );
+        assert!(lamps.lit(1, 1, t0), "a counter advance lights the lamp");
+        assert!(
+            lamps.lit(1, 1, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS - 1)),
+            "the same counter stays lit before the deadline"
+        );
+        assert!(
+            !lamps.lit(1, 1, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "the lamp clears at the deadline"
+        );
+        assert!(
+            !lamps.lit(1, 1, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS + 1)),
+            "and stays dark after it"
+        );
+    }
+
+    /// A second advance during the hold pushes the deadline out from the new message.
+    #[test]
+    fn a_new_counter_extends_the_hold() {
+        let t0 = Instant::now();
+        let mut lamps = MidiLamps::default();
+        assert!(lamps.lit(1, 1, t0));
+        let t1 = t0 + Duration::from_millis(100);
+        assert!(
+            lamps.lit(1, 2, t1),
+            "the extension lights from the new message"
+        );
+        assert!(
+            lamps.lit(1, 2, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS + 50)),
+            "which holds past the first message's deadline"
+        );
+        assert!(
+            !lamps.lit(1, 2, t1 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "and clears at the extended deadline"
+        );
+    }
+
+    /// Each device has its own timer and its own seen counter.
+    #[test]
+    fn each_devices_lamp_is_independent() {
+        let t0 = Instant::now();
+        let mut lamps = MidiLamps::default();
+        assert!(lamps.lit(1, 1, t0), "device 1 advances and lights");
+        assert!(
+            !lamps.lit(2, 0, t0),
+            "device 2 has no activity and stays dark"
+        );
+        assert!(
+            lamps.lit(1, 1, t0 + Duration::from_millis(100)),
+            "device 1's own timer holds"
+        );
+        assert!(
+            !lamps.lit(2, 0, t0 + Duration::from_millis(100)),
+            "while device 2 stays dark"
+        );
+        assert!(
+            !lamps.lit(1, 1, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "device 1 clears at its deadline"
+        );
+        assert!(
+            lamps.lit(2, 1, t0 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "and device 2 advancing lights its own lamp"
+        );
+    }
+
+    /// A lower counter means the device's state was replaced: the tracker resets silently and only a later advance lights.
+    #[test]
+    fn a_backwards_counter_resets_without_lighting() {
+        let t0 = Instant::now();
+        let mut lamps = MidiLamps::default();
+        assert!(lamps.lit(1, 5, t0));
+        let t1 = t0 + Duration::from_millis(10);
+        assert!(
+            !lamps.lit(1, 2, t1),
+            "a lower counter resets the tracker without lighting"
+        );
+        assert!(
+            !lamps.lit(1, 2, t1 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "and the reset state stays dark"
+        );
+        assert!(
+            lamps.lit(1, 3, t1 + Duration::from_millis(MIDI_LAMP_HOLD_MS)),
+            "a later advance above the reset counter lights again"
+        );
     }
 
     /// A press on `SOLO`, `MUTE`, either lock key or the caret is that key's, and a press anywhere else in the cell is

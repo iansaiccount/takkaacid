@@ -126,6 +126,7 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
         | MidiEvent::NoteOn {
             note, velocity: 0, ..
         } => {
+            state.mark_midi_input();
             // The raw note is the origin: look up what it actually played before clearing the slot, so a song key
             // changed (or KEY turned off) while the note was held still releases it and records the played note.
             let played = state
@@ -143,6 +144,7 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             true
         }
         MidiEvent::NoteOn { note, velocity, .. } => {
+            state.mark_midi_input();
             let played = state.snap_note(note);
             crate::trace::note("midi in", || {
                 format!("note {note} velocity {velocity} -> played {played}")
@@ -460,6 +462,59 @@ mod tests {
             &s
         ));
         assert_eq!(s.notes.last(), Some(50));
+    }
+
+    #[test]
+    fn note_on_and_note_off_mark_midi_activity_but_cc_and_clock_do_not() {
+        let s = SharedState::new();
+        assert_eq!(s.midi_activity(), 0);
+
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 60,
+                velocity: 100
+            },
+            &s
+        ));
+        assert_eq!(s.midi_activity(), 1, "note-on marks");
+
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 60
+            },
+            &s
+        ));
+        assert_eq!(s.midi_activity(), 2, "note-off marks");
+
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 62,
+                velocity: 0
+            },
+            &s
+        ));
+        assert_eq!(
+            s.midi_activity(),
+            3,
+            "zero-velocity note-on marks as an off"
+        );
+
+        assert!(!handle(
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 74,
+                value: 127
+            },
+            &s
+        ));
+        assert!(!handle(MidiEvent::Clock, &s));
+        assert!(!handle(MidiEvent::Start, &s));
+        assert!(!handle(MidiEvent::Stop, &s));
+        assert!(!handle(MidiEvent::Continue, &s));
+        assert_eq!(s.midi_activity(), 3, "controllers and clock never mark");
     }
 
     #[test]

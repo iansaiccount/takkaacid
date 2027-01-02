@@ -36,11 +36,11 @@ done
 #    the drum banks each demo's Drums device carries)
 # Every negative guard reads the book with its line breaks flattened to spaces, because a sentence a page wraps is still the
 # sentence it was: page 12 once printed `NAMES AND EXTRA DEVICES ARE NOT` and then `SAVED YET`, and a line-based guard for that
-# phrase stayed green while the app had stopped printing it. `gone` is the one negative guard; `gone_re` is the same for a
-# pattern.
+# phrase stayed green while the app had stopped printing it. Runs of spaces (wrapped bullet indentation) collapse to one.
+# `gone` is the one negative guard; `gone_re` is the same for a pattern.
 flat="$(mktemp)"
 trap 'rm -f "$flat"' EXIT
-cat src/*.md | tr '\n' ' ' >"$flat"
+cat src/*.md | tr '\n' ' ' | tr -s ' ' >"$flat"
 gone() { ! grep -qF -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 gone_re() { ! grep -qE -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 
@@ -1823,5 +1823,116 @@ grep -qF 'The device card has no mute key' src/24-the-mixer.md || {
 }
 gone '`MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`' "the reference gives the device card a mute row again"
 gone 'name, role, ports, channel, colour, mute and removal' "page 05 gives the device card a mute again"
+
+# Phase 78: automation takeover while a recording pass captures a control, wheel-scrolled automation/clip-envelope lane
+# lists with a scrollbar thumb, the MAX strip toggle, and the record-arm vs KEY LOCK/AUTO LOCK distinction. Positive pins
+# read the flattened book; the gone guard keeps the unqualified refusal sentence and the old window-around-selection claim
+# out.
+for fact in \
+  'record arms' \
+  'performance routing chains' \
+  '`KEY LOCK` and `AUTO LOCK` keys' \
+  '`MAX`' \
+  'left of `DEL PT`' \
+  'raises the strip over the device lanes' \
+  'lit while maximised' \
+  'scrollbar thumb' \
+  'wheel over the list' \
+  'the hand takes over' \
+  'driven control refuses the hand and returns to the lane' \
+  'recording pass is recording' \
+  'about fifteen rows' \
+  'song lanes and clip envelopes alike' \
+  'absolute index' \
+  'restore the normal strip'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'a dial the song is driving refuses the hand' "the guide gives the unqualified refusal sentence again"
+gone 'windows around the selected lane' "the guide says the lane list windows around the selected lane again"
+
+# Phase 78 task 3: whole-lane selection (including the device name chip), top-strip/keyboard/MIDI selection
+# following into the timeline and leaving RACK, and the `TRACK` owner cycle in the song automation header only, in
+# normal and MAX view. Positive pins read the flattened book; gone guards keep the retired empty-row-only selection
+# and shared-header wording out.
+for fact in \
+  'Clicking anywhere on a device lane row — including the device name chip at its left — selects that track' \
+  'A click in the lane'"'"'s bar area also moves the selected bar' \
+  'the note-arm and automation-arm icons only toggle their arms' \
+  'Selecting a device in the top strip, or by keyboard or MIDI, also selects that track in the timeline and leaves the `RACK` row' \
+  'when the device changes, the selected clip placement clears' \
+  'selecting the already-selected device from the header keeps its placement' \
+  'The `TRACK` key in the song automation strip'"'"'s header, left of `MAX`' \
+  'cycles the automation editor'"'"'s owner through every track that has automation lanes' \
+  'skipping tracks with none' \
+  'with fewer than two owners it does nothing' \
+  'It works in both the normal and `MAX` views, keeping `MAX` lit and the bar scroll unchanged' \
+  'moving to a device selects that track just as clicking its lane does (the selected bar stays put)' \
+  'moving to `RACK` leaves the selected device alone' \
+  'The clip-envelope header has no `TRACK` key'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+for fact in \
+  'click anywhere on the row — including the device name chip at its left — to select that track' \
+  'in the timeline view also selecting that track and leaving the `RACK` row' \
+  'the song automation strip'"'"'s header also carries a `TRACK` key that cycles the editor'"'"'s owner' \
+  'in the song automation strip'"'"'s header only, left of `MAX` (not in the clip-envelope header)' \
+  'works in normal and `MAX` view, keeps `MAX` lit and the bar scroll unchanged' \
+  'selects a device track as a lane click does, emitting that device selection to the face and top strip'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost the timeline track fact: $fact"; exit 1; }
+done
+gone 'clicking a lane'"'"'s empty row selects that device and bar' "the guide says only an empty lane row selects a track and bar"
+gone 'shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
+gone 'The clip-envelope strip shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
+
+# Phase 78 plan 03: the strip's round lamp is an external MIDI activity lamp that lights for about 150 ms on notes or
+# mapped controllers addressed to that device, and not on transport, clock, internal edits or computer-keyboard/automation
+# activity. Positive pins read the flattened book; gone guards keep the retired lamp-while-running wording out.
+for fact in \
+  'MIDI activity lamp' \
+  'status indicator, not a button' \
+  'lights for about 150 ms whenever that device receives external MIDI' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it' \
+  'lit for about 150 ms on external MIDI addressed to that device, dark otherwise'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+for fact in \
+  'round **MIDI activity lamp**' \
+  'notes delivered to it, or a mapped controller or button note addressed to it' \
+  'stays dark otherwise'; do
+  grep -qF -- "$fact" src/04-the-face.md || { echo "page 04 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+for fact in \
+  'a status indicator, not a button — lighting for about 150 ms whenever that device receives external MIDI (a note delivered to it, or a mapped controller or button note addressed to it) and staying dark otherwise;' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it;'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the MIDI activity lamp sentence: $fact"; exit 1; }
+done
+for fact in \
+  'The lamp is a status indicator, not a button: it lights for about 150 ms whenever that device receives external MIDI — notes delivered to it, or a mapped controller or button note addressed to it — and stays dark otherwise;' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it.'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the MIDI activity lamp sentence: $fact"; exit 1; }
+done
+for fact in \
+  'a round MIDI activity' \
+  'lit for about 150 ms on external MIDI addressed to that device, dark otherwise'; do
+  grep -qF -- "$fact" src/40-glossary.md || { echo "page 40 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+gone 'lamp while it runs' "the guide still calls the strip lamp a running lamp"
+gone "lit while that device's sequencer is running" "the guide still lights the lamp from the sequencer running"
+gone 'its cell in the strip is already lit' "the guide still lights the strip cell from transport playback"
+gone "it is playing the rack's transport" "the guide still ties the strip lamp to transport playback"
+
+# Phase 78 plan 04: mapped-controller and button-note activity lights follow the AUTO LOCK chain — with the chain empty
+# every targeted device lights; with a chain set only the automation-locked devices light (like KEY LOCK gates note
+# delivery), while explicit DEV n mappings still drive their own device. Positive pins read the flattened book.
+for fact in \
+  'Mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock gate.' \
+  'mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock gate;' \
+  'mapped controller or button-note activity follows the `AUTO LOCK` chain — with the chain empty it lights every device it targets, and with a chain set only the automation-locked devices, like `KEY LOCK` gates note delivery, while an explicit `DEV n` mapping still drives its own device'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the AUTO LOCK lamp gate fact: $fact"; exit 1; }
+done
+for page in src/04-the-face.md src/20-reference.md; do
+  grep -qF -- 'Mapped controller or button-note activity follows the `AUTO LOCK`' "$page" \
+    || { echo "page $page lost the AUTO LOCK lamp gate sentence"; exit 1; }
+done
 
 echo "guide: ok"

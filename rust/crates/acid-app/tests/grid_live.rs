@@ -75,7 +75,6 @@ fn panel_showing() -> PanelState {
         name: "ACID 1".to_string(),
         number: 1,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

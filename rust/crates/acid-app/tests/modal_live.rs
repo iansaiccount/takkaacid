@@ -77,7 +77,6 @@ fn every_open_card() -> [(&'static str, PanelState); 10] {
             name: "DRUMS 1".to_string(),
             number: 1,
             scheme: acid_app::device::Scheme::Black,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,

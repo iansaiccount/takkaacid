@@ -33,7 +33,6 @@ fn open_card_on_drums() -> PanelState {
             kind: DeviceKind::Drums,
             number: 1,
             scheme: Scheme::Black,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,

@@ -453,6 +453,10 @@ pub struct PanelState {
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
+    /// Each cell's external MIDI activity timer: `strip::paint` feeds it each device's shared activity counter every
+    /// frame and reads whether the lamp is still lit. The panel owns the tracker because it is a view over time, not a
+    /// reading of the machine.
+    pub midi_lamps: strip::MidiLamps,
     /// The drag on the strip while one is up: the machine it is carrying, by **number**, and the cell it is over. The strip
     /// writes and reads it; `main` never does, because the move itself arrives as a `Request` when the hand lets go, exactly as
     /// a cell click does.
@@ -467,6 +471,8 @@ pub struct PanelState {
     pub performance: Arc<crate::midi::performance::PerformanceState>,
     /// What the song is driving on the selected device and the rack right now; empty while stopped.
     pub automation: crate::automation::ShownAutomation,
+    /// The single control the hand has taken over during a capturing recording pass, if any.
+    pub automation_touch: Option<crate::automation::AutomationTarget>,
     /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
     /// and the bands above and below stay where they are.
     pub mixer: bool,
@@ -667,6 +673,7 @@ impl Default for PanelState {
             settings: settings::Settings::default(),
             settings_request: None,
             strip: strip::Strip::default(),
+            midi_lamps: strip::MidiLamps::default(),
             strip_drag: None,
             // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
             // its own until then, so the master fader has cells to move rather than a panic to avoid.
@@ -674,6 +681,7 @@ impl Default for PanelState {
             global: Arc::new(crate::device::GlobalMix::default()),
             performance: Arc::new(crate::midi::performance::PerformanceState::new()),
             automation: crate::automation::ShownAutomation::default(),
+            automation_touch: None,
             mixer: false,
             timeline: false,
             timeline_view: timeline::View::default(),
@@ -1697,31 +1705,32 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     };
     let learning = learn::active(state.learn);
     let choosing = learning;
-    let auto_volume = state.automation.strip.volume;
-    let shown_volume = auto_volume.unwrap_or(state.volume);
-    let mut volume_scratch = shown_volume;
-    let volume_target = if choosing || auto_volume.is_some() {
-        &mut volume_scratch
-    } else {
-        &mut state.volume
-    };
     // The knob returns with the machine face: while the mixer is up the selected strip's fader *is* this level, and two live
     // views of one number on one screen is exactly the confusion this round exists to remove.
     if !state.mixer {
+        let volume_target = crate::automation::AutomationTarget::Volume {
+            device: state.face_device_number(),
+        };
+        let hand = face::hand_begin(state, volume_target, state.volume, learning);
+        let mut volume_value = hand.value;
         let response = knob::knob(
             &mut volume_ui,
             // A name, not `Knob::ALL.len()`: an eighth tone knob would take slot 7 and collide with VOLUME's drag id, which
             // `AGENTS.md` counts as behaviour.
             egui::Id::unique(("knob", "volume")),
             "",
-            volume_target,
+            &mut volume_value,
             volume_rect.width(),
             p,
         );
-        if auto_volume.is_some() {
+        if hand.automated {
             face::paint_automated(ui.painter(), volume_rect, s, p);
         }
-        let shown = shown_volume;
+        let shown = if hand.editable {
+            volume_value
+        } else {
+            hand.value
+        };
         learn::hover_value(
             &response,
             state,
@@ -1731,14 +1740,29 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 format!(
                     "{:.0}%{}",
                     shown.clamp(0.0, 1.0) * 100.0,
-                    if auto_volume.is_some() {
-                        " (automated)"
-                    } else {
-                        ""
-                    }
+                    if hand.automated { " (automated)" } else { "" }
                 )
             },
         );
+        if choosing {
+            if ui
+                .interact(
+                    volume_rect,
+                    ui.scope_id().with("learn-volume"),
+                    egui::Sense::click(),
+                )
+                .clicked()
+            {
+                learn::pick(state, &performance, volume_learn_target);
+            }
+        } else if let Some(published) =
+            face::hand_finish(state, volume_target, &hand, &response, volume_value)
+            && published != volume_before
+        {
+            state.volume = published;
+            shared.volume.set(state.volume);
+            state.dirty = true;
+        }
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
     // highlight on a rect nothing is painted in is a ring around bare face.
@@ -1746,21 +1770,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         && let Some(outline) = learn::outline(state.learn, &state.performance, volume_learn_target)
     {
         panel::learn_highlight(ui.painter(), volume_rect, s, p, outline);
-    }
-    if choosing && !state.mixer {
-        if ui
-            .interact(
-                volume_rect,
-                ui.scope_id().with("learn-volume"),
-                egui::Sense::click(),
-            )
-            .clicked()
-        {
-            learn::pick(state, &performance, volume_learn_target);
-        }
-    } else if auto_volume.is_none() && state.volume != volume_before {
-        shared.volume.set(state.volume);
-        state.dirty = true;
     }
 
     // A controller arrived while listening: bind it, applying the port-match ruling, stop MIDI capture until the

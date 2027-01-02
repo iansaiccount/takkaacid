@@ -13,7 +13,13 @@ the slots first, row by row: the first four across the top row, the next four ac
 each cell carries:
 
 - **its name** — `ACID 1`, `ACID 2`, or whatever you typed on the device's card;
-- **a lamp**, lit while that device's sequencer is running;
+- **a round MIDI activity lamp** — a status indicator, not a button — lighting for about 150 ms whenever that device receives
+  external MIDI (a note delivered to it, or a mapped controller or button note addressed to it) and staying dark otherwise;
+  transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light
+  it; mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or
+  button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like
+  `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock
+  gate;
 - **two icon keys**, left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock, `AUTO LOCK`, drawn as shapes rather than letters;
 - **`S`**, that device's solo;
 - **`M`**, that device's mute;
@@ -64,9 +70,8 @@ Each device is a whole machine, not a subset of one:
 
 What they share is the clock and the sound card. `PLAY`, in the deck, starts them all, the tempo is one tempo, and a device
 added while the line is running **waits for the bar**: it makes no sound until the bar the rack is in finishes, then begins on
-the downbeat with every other device, so it never comes in half a bar out of step. While it waits, its cell in the strip is
-already lit — it is playing the rack's transport, and the bar is what it is waiting for — and its step LEDs sit at the first
-step until they start moving together with everyone else's. Two devices playing one pattern
+the downbeat with every other device, so it never comes in half a bar out of step. While it waits, its step LEDs sit at the
+first step until they start moving together with everyone else's. Two devices playing one pattern
 therefore sound like one machine with two voices; two devices with different patterns sound like two machines playing
 together.
 

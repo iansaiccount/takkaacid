@@ -2503,6 +2503,23 @@ fn for_each_device<'a>(
     }
 }
 
+/// Mark every device a matched binding's scope resolves to, without allocating. Rack/global targets have no device scope
+/// and mark nobody; a `Focused` scope fans across the automation chain (or the selected device), an explicit device touches
+/// at most one and only while it is in the automation chain when the chain is non-empty, and a track effect/EQ scope
+/// counts while a global one does not.
+fn mark_target_devices(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) {
+    let Some(scope) = target.device_scope(state.effect_focus()) else {
+        return;
+    };
+    if let DeviceScope::Device(number) = scope {
+        let locks = state.automation_locks.load();
+        if !locks.is_empty() && !locks.contains(&number) {
+            return;
+        }
+    }
+    for_each_device(state, bus, scope, |shared| shared.mark_midi_input());
+}
+
 /// Resolve a device scope to one state in the published bus: the first state [`resolve_devices`] names, without
 /// allocating. `Focused` uses the first automation-locked device present in `BusState::numbers`, else the selected one
 /// when the chain is empty.
@@ -3223,6 +3240,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                         continue;
                     }
                     consumed = true;
+                    mark_target_devices(state, bus, binding.target);
                     match binding.target.kind() {
                         TargetKind::Dial => apply_dial(state, bus, current, binding.target, value),
                         TargetKind::Selector => {
@@ -3264,6 +3282,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                         continue;
                     }
                     consumed = true;
+                    mark_target_devices(state, bus, binding.target);
                     match binding.target.kind() {
                         TargetKind::Toggle | TargetKind::Trigger => {
                             let was = state.pressed[current].swap(pressed, Ordering::Relaxed);
@@ -4786,6 +4805,305 @@ mod tests {
         assert!(apply(&legacy, &bus, "p", cc(0, 7, 127)));
         assert!((bus.slots[0].volume.get() - 1.0).abs() < 1e-3);
         assert!((bus.slots[1].volume.get() - 1.0).abs() < 1e-3);
+    }
+
+    fn activity(bus: &BusState) -> Vec<u64> {
+        bus.slots.iter().map(|slot| slot.midi_activity()).collect()
+    }
+
+    fn bind_cc(input: u8, target: PerformanceTarget) -> Binding {
+        Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: input,
+            },
+            target,
+            source: None,
+        }
+    }
+
+    #[test]
+    fn a_matched_cc_marks_only_the_device_its_target_scope_names() {
+        let bus = bus_with(2);
+        let perf = PerformanceState::new();
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![bind_cc(
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Device(bus.numbers[1]),
+                },
+            )],
+        });
+
+        // The first value is only pickup: the target ignores it, but the binding still matched and marked its device.
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
+        assert_eq!(activity(&bus), vec![0, 1]);
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 127)));
+        assert_eq!(activity(&bus), vec![0, 2]);
+    }
+
+    #[test]
+    fn a_focused_cc_marks_the_selected_device_or_every_automation_locked_device() {
+        let bus = bus_with(3);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![bind_cc(
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Focused,
+                },
+            )],
+        });
+
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
+        assert_eq!(activity(&bus), vec![1, 0, 0]);
+
+        perf.set_automation_locks(vec![bus.numbers[1], bus.numbers[2]]);
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
+        assert_eq!(activity(&bus), vec![1, 1, 1]);
+    }
+
+    #[test]
+    fn an_explicit_device_cc_marks_only_while_it_is_in_the_automation_chain() {
+        let bus = bus_with(2);
+        let perf = PerformanceState::new();
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                bind_cc(
+                    7,
+                    PerformanceTarget::Volume {
+                        device: DeviceScope::Device(bus.numbers[0]),
+                    },
+                ),
+                bind_cc(
+                    8,
+                    PerformanceTarget::Volume {
+                        device: DeviceScope::Device(bus.numbers[1]),
+                    },
+                ),
+                bind_cc(9, PerformanceTarget::Tempo),
+            ],
+        });
+
+        // No chain: every explicit binding marks its own device.
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 127)));
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 127)));
+        assert_eq!(activity(&bus), vec![2, 2]);
+
+        // With a chain set, an explicit binding outside the chain stays dark but still moves its own device.
+        perf.set_automation_locks(vec![bus.numbers[1]]);
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 64)));
+        assert_eq!(
+            activity(&bus),
+            vec![2, 2],
+            "an explicit out-of-chain device marks nobody"
+        );
+        assert!(
+            (bus.slots[0].volume.get() - cc_value(64)).abs() < 1e-3,
+            "the out-of-chain explicit binding still drives its own device"
+        );
+
+        // An explicit binding inside the chain marks its own device only.
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 127)));
+        assert_eq!(
+            activity(&bus),
+            vec![2, 3],
+            "an explicit in-chain device marks itself only"
+        );
+
+        // A rack/global target carries no device scope and marks nobody even with a chain set.
+        assert!(apply(&perf, &bus, "p", cc(0, 9, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 9, 127)));
+        assert_eq!(activity(&bus), vec![2, 3]);
+    }
+
+    #[test]
+    fn track_effect_scopes_mark_their_device_while_rack_targets_mark_nobody() {
+        let bus = bus_with(2);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                bind_cc(
+                    10,
+                    PerformanceTarget::EffectKnob {
+                        scope: EffectScope::TrackFx {
+                            device: DeviceScope::Device(bus.numbers[1]),
+                            slot: 0,
+                        },
+                        index: 0,
+                    },
+                ),
+                bind_cc(
+                    11,
+                    PerformanceTarget::EffectKnob {
+                        scope: EffectScope::GlobalFx { slot: 0 },
+                        index: 0,
+                    },
+                ),
+                bind_cc(12, PerformanceTarget::Tempo),
+                bind_cc(13, PerformanceTarget::MasterVolume),
+                bind_cc(
+                    14,
+                    PerformanceTarget::EffectKnob {
+                        scope: EffectScope::Focused,
+                        index: 0,
+                    },
+                ),
+                bind_cc(
+                    15,
+                    PerformanceTarget::EffectOn {
+                        scope: EffectScope::TrackEq {
+                            device: DeviceScope::Device(bus.numbers[1]),
+                        },
+                    },
+                ),
+                bind_cc(
+                    16,
+                    PerformanceTarget::EffectOn {
+                        scope: EffectScope::GlobalEq,
+                    },
+                ),
+            ],
+        });
+
+        assert!(apply(&perf, &bus, "p", cc(0, 10, 0)));
+        assert_eq!(
+            activity(&bus),
+            vec![0, 1],
+            "a track effect targets its device"
+        );
+        assert!(apply(&perf, &bus, "p", cc(0, 11, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 12, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 13, 0)));
+        assert_eq!(activity(&bus), vec![0, 1], "rack targets mark nobody");
+
+        // A focused effect target counts as a device target only while the focus is a track effect/EQ.
+        perf.set_effect_focus(EffectFocus::TrackEq);
+        assert!(apply(&perf, &bus, "p", cc(0, 14, 0)));
+        assert_eq!(activity(&bus), vec![1, 1]);
+        perf.set_effect_focus(EffectFocus::GlobalFx0);
+        assert!(apply(&perf, &bus, "p", cc(0, 14, 0)));
+        assert_eq!(activity(&bus), vec![1, 1], "a global focus marks nobody");
+
+        // An explicit track EQ targets its device; the rack's EQ marks nobody.
+        assert!(apply(&perf, &bus, "p", cc(0, 15, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 16, 0)));
+        assert_eq!(
+            activity(&bus),
+            vec![1, 2],
+            "a track EQ marks its device while the global EQ marks nobody"
+        );
+    }
+
+    #[test]
+    fn a_binding_rejected_by_the_route_gate_marks_nobody() {
+        let mut bus = bus_with(2);
+        bus.routes[1].channel = crate::midi::route::Channel::One(4);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![bind_cc(
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Device(bus.numbers[1]),
+                },
+            )],
+        });
+
+        assert!(!apply(&perf, &bus, "p", cc(0, 7, 127)));
+        assert_eq!(
+            activity(&bus),
+            vec![0, 0],
+            "a matched binding its device's route filter rejects marks nobody"
+        );
+    }
+
+    #[test]
+    fn an_unmapped_cc_and_the_clock_mark_nobody() {
+        let bus = bus_with(2);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![bind_cc(
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Focused,
+                },
+            )],
+        });
+
+        assert!(!apply(&perf, &bus, "p", cc(0, 20, 127)));
+        assert!(!apply(&perf, &bus, "p", MidiEvent::Clock));
+        assert!(!apply(&perf, &bus, "p", MidiEvent::Start));
+        assert!(!apply(&perf, &bus, "p", MidiEvent::Stop));
+        assert!(!apply(&perf, &bus, "p", MidiEvent::Continue));
+        assert_eq!(activity(&bus), vec![0, 0]);
+    }
+
+    #[test]
+    fn a_button_bound_note_marks_its_scoped_device() {
+        let bus = bus_with(3);
+        let perf = PerformanceState::new();
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Note {
+                    channel: None,
+                    note: 36,
+                },
+                target: PerformanceTarget::Mute {
+                    device: DeviceScope::Device(bus.numbers[1]),
+                },
+                source: None,
+            }],
+        });
+
+        assert!(apply(
+            &perf,
+            &bus,
+            "p",
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 36,
+                velocity: 100
+            }
+        ));
+        assert_eq!(activity(&bus), vec![0, 1, 0]);
+        assert!(apply(
+            &perf,
+            &bus,
+            "p",
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 36
+            }
+        ));
+        assert_eq!(activity(&bus), vec![0, 2, 0]);
+        assert!(bus.slots.iter().all(|slot| slot.notes.is_empty()));
     }
 
     #[test]
