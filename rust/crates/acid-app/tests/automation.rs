@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use acid_app::arrangement::{Arrangement, CompiledSong};
 use acid_app::audio::mixer::Mixer;
@@ -14,6 +15,9 @@ use acid_app::song::{PlaybackSource, SongSync};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
+
+const RATE: f32 = 48_000.0;
+const BLOCK: usize = 256;
 
 fn point(tick: u32, value: f32, curve: Curve) -> AutomationPoint {
     AutomationPoint { tick, value, curve }
@@ -740,6 +744,337 @@ fn audio_overrides_change_renderer_and_mixer_only_while_song_plays() {
     );
     let peak = left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak > 0.0);
+}
+
+fn render_frames(mixer: &mut Mixer, frames: usize) {
+    let mut left = [0.0f32; BLOCK];
+    let mut right = [0.0f32; BLOCK];
+    let mut remaining = frames;
+    while remaining > 0 {
+        let n = BLOCK.min(remaining);
+        mixer.render(&mut left[..n], &mut right[..n]);
+        remaining -= n;
+    }
+}
+
+fn tempo_lane(bpm: f32) -> AutomationLane {
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(bpm),
+        Curve::Hold,
+    );
+    lane
+}
+
+/// One acid device whose bank slot 0 is `pattern`, with bar placements over `bars` and `lanes`.
+fn tempo_song_rack(pattern: Pattern, lanes: Vec<AutomationLane>, bars: u32) -> Rack {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    rack.device_mut().state.set_pattern(Arc::new(pattern));
+    let mut arrangement = Arrangement::default();
+    for bar in 0..bars {
+        assert!(arrangement.place_bank(1, bar, PatternBank::id_of(0)));
+    }
+    arrangement.rack_automation = lanes;
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack
+}
+
+#[test]
+fn a_renderer_takes_the_block_tempo_override_without_changing_the_manual_tempo() {
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    let make = || {
+        let rack = Rack::from_saved(&SavedState::default());
+        rack.set_tempo_bpm(120.0);
+        let state = rack.state_arc();
+        state.set_pattern(Arc::new(pattern));
+        state.set_transport(Transport::Playing);
+        let renderer = AudioRenderer::new(RATE, 1, Arc::clone(&state), 4_096);
+        (state, renderer)
+    };
+    let (manual_state, mut manual) = make();
+    let mut manual_buf = vec![0.0f32; 5_000];
+    manual.render_mono(&mut manual_buf);
+    let manual_position = manual_state.position.load(Ordering::Relaxed);
+    assert_eq!(manual_state.tempo_bpm.get(), 120.0);
+
+    let (override_state, mut fast) = make();
+    let mut override_buf = vec![0.0f32; 5_000];
+    fast.render_mono_at(&mut override_buf, Some(240.0));
+    let override_position = override_state.position.load(Ordering::Relaxed);
+    assert!(
+        override_position > manual_position,
+        "the override advances the sequencer further: {override_position} vs {manual_position}"
+    );
+    assert_eq!(
+        override_state.tempo_bpm.get(),
+        120.0,
+        "the manual tempo atomic is never written by the override"
+    );
+}
+
+#[test]
+fn a_tempo_lane_drives_song_playback_and_not_pattern_or_stopped() {
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    let bar_at_120 = 96_000usize;
+
+    // Song playing: 240 BPM lane vs manual 120 over one manual bar (two lane bars).
+    let with_lane = tempo_song_rack(pattern, vec![tempo_lane(240.0)], 6);
+    let runtime = with_lane.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    with_lane.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, with_lane.bus(), false);
+    render_frames(&mut mixer, bar_at_120);
+    let lane_tick = runtime.playhead_tick();
+    assert_eq!(with_lane.tempo_bpm(), 120.0, "manual tempo stays put");
+
+    let manual = tempo_song_rack(pattern, Vec::new(), 6);
+    let manual_runtime = manual.song_runtime_arc();
+    manual_runtime.set_source(PlaybackSource::Song);
+    manual_runtime.publish_playhead(0);
+    manual.set_transport(Transport::Playing);
+    let mut manual_mixer = Mixer::new(RATE, BLOCK, manual.bus(), false);
+    render_frames(&mut manual_mixer, bar_at_120);
+    let manual_tick = manual_runtime.playhead_tick();
+    assert!(
+        (80..=112).contains(&manual_tick),
+        "manual 120 plays about one bar: {manual_tick}"
+    );
+    assert!(
+        (176..=208).contains(&lane_tick),
+        "the 240 BPM lane plays about two bars: {lane_tick}"
+    );
+    assert!(lane_tick > manual_tick + 64);
+
+    // A disabled or point-less Tempo lane falls back to the manual tempo.
+    let mut disabled = tempo_lane(240.0);
+    disabled.enabled = false;
+    let rack = tempo_song_rack(pattern, vec![disabled], 6);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render_frames(&mut mixer, bar_at_120);
+    assert!((80..=112).contains(&runtime.playhead_tick()));
+
+    let empty = AutomationLane::new(AutomationTarget::Tempo);
+    let rack = tempo_song_rack(pattern, vec![empty], 6);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render_frames(&mut mixer, bar_at_120);
+    assert!((80..=112).contains(&runtime.playhead_tick()));
+
+    // Pattern source ignores the song lane and follows manual 120.
+    let pattern_with = tempo_song_rack(pattern, vec![tempo_lane(240.0)], 6);
+    let state_with = Arc::clone(&pattern_with.devices()[0].state);
+    let runtime = pattern_with.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Pattern);
+    runtime.publish_playhead(0);
+    pattern_with.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, pattern_with.bus(), false);
+    render_frames(&mut mixer, 9_600);
+    let pattern_pos = state_with.position.load(Ordering::Relaxed);
+
+    let pattern_without = tempo_song_rack(pattern, Vec::new(), 6);
+    let state_without = Arc::clone(&pattern_without.devices()[0].state);
+    let runtime = pattern_without.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Pattern);
+    runtime.publish_playhead(0);
+    pattern_without.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, pattern_without.bus(), false);
+    render_frames(&mut mixer, 9_600);
+    assert_eq!(
+        pattern_pos,
+        state_without.position.load(Ordering::Relaxed),
+        "pattern playback follows the manual tempo, not the song lane"
+    );
+
+    // Stopped and Paused do not advance, and the manual tempo is untouched.
+    let rack = tempo_song_rack(pattern, vec![tempo_lane(240.0)], 6);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render_frames(&mut mixer, 9_600);
+    assert_eq!(runtime.playhead_tick(), 0, "stopped does not advance");
+
+    // Pause/resume: the paused rack holds place, and resuming follows the lane again.
+    rack.set_transport(Transport::Playing);
+    render_frames(&mut mixer, 48_000);
+    let before_pause = runtime.playhead_tick();
+    assert!(
+        (80..=112).contains(&before_pause),
+        "a bar at 240 BPM takes one second: {before_pause}"
+    );
+    assert!(rack.set_transport(Transport::Paused));
+    render_frames(&mut mixer, 9_600);
+    assert_eq!(
+        runtime.playhead_tick(),
+        before_pause,
+        "paused playback holds the playhead"
+    );
+    rack.set_transport(Transport::Playing);
+    render_frames(&mut mixer, 48_000);
+    let after_resume = runtime.playhead_tick();
+    assert!(
+        after_resume >= before_pause + 80,
+        "resuming at 240 BPM advances a bar: {before_pause} -> {after_resume}"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0);
+}
+
+#[test]
+fn a_tempo_lane_follows_seek_bar_step_and_loop_wrap() {
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    // Faster first bar, slower second: the override must follow the playhead's bar.
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(240.0),
+        Curve::Hold,
+    );
+    automation::set_point(
+        &mut lane.points,
+        96,
+        automation::tempo_to_lane(120.0),
+        Curve::Hold,
+    );
+
+    // Seek to the slower bar: the lane there is 120 BPM, not the stale 240 from bar 0.
+    let rack = tempo_song_rack(pattern, vec![lane.clone()], 6);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.request_seek(96);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    render_frames(&mut mixer, BLOCK);
+    let after_seek = runtime.playhead_tick();
+    render_frames(&mut mixer, 96_000);
+    let advanced = runtime.playhead_tick() - after_seek;
+    assert!(
+        (80..=112).contains(&advanced),
+        "the second bar at 120 BPM advances one bar per 96k samples: {advanced}"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0);
+
+    // Loop wrap: loop bars 0..2, fast bar 0 and slow bar 1; wrapping returns to the fast bar's tempo.
+    let mut arrangement = Arrangement::default();
+    for bar in 0..4 {
+        assert!(arrangement.place_bank(1, bar, PatternBank::id_of(0)));
+    }
+    arrangement.rack_automation = vec![lane];
+    arrangement.loop_on = true;
+    arrangement.loop_in = 0;
+    arrangement.loop_out = 2;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    rack.device_mut().state.set_pattern(Arc::new(pattern));
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+    // Bar 0 at 240 (48k samples), bar 1 at 120 (96k samples) -> wraps to bar 0.
+    render_frames(&mut mixer, 48_000);
+    let at_bar_1 = runtime.playhead_tick();
+    assert!(
+        (80..=112).contains(&at_bar_1),
+        "bar 0 at 240 BPM: {at_bar_1}"
+    );
+    render_frames(&mut mixer, 96_000);
+    let wrapped = runtime.playhead_tick();
+    assert!(
+        wrapped < 16,
+        "bar 1 at 120 played one bar and wrapped to bar 0: {wrapped}"
+    );
+    // Back on bar 0 the tempo is fast again: 48k samples advances roughly a bar.
+    render_frames(&mut mixer, 48_000);
+    let after_wrap = runtime.playhead_tick();
+    assert!(
+        after_wrap >= 80,
+        "after wrap bar 0 runs at the lane's 240 BPM: {after_wrap}"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0);
+}
+
+#[test]
+fn all_devices_and_synced_effects_use_the_effective_block_tempo() {
+    let pattern = Pattern::from_steps_in(Grid::Sixteenth, [Step::note(Pitch::A, 0); 16]);
+    let make = |with_lane: bool| {
+        let rack = tempo_song_rack(
+            pattern,
+            if with_lane {
+                vec![tempo_lane(240.0)]
+            } else {
+                Vec::new()
+            },
+            4,
+        );
+        let mut rack = rack;
+        let second = rack.add(DeviceKind::Acid).expect("second device");
+        let number = rack.devices()[second].number;
+        rack.device_mut_at(second)
+            .unwrap()
+            .state
+            .set_pattern(Arc::new(Pattern::from_steps_in(
+                Grid::Sixteenth,
+                [Step::rest(); 16],
+            )));
+        for bar in 0..4 {
+            assert!(
+                rack.arrangement_mut()
+                    .place_bank(number, bar, PatternBank::id_of(0))
+            );
+        }
+        let mut sync = SongSync::new();
+        sync.mark_dirty();
+        sync.sync(&rack);
+        rack
+    };
+    let play = |rack: &Rack| -> [usize; 2] {
+        let runtime = rack.song_runtime_arc();
+        runtime.set_source(PlaybackSource::Song);
+        runtime.publish_playhead(0);
+        rack.set_transport(Transport::Playing);
+        let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+        render_frames(&mut mixer, 30_000);
+        [
+            rack.devices()[0].state.position.load(Ordering::Relaxed),
+            rack.devices()[1].state.position.load(Ordering::Relaxed),
+        ]
+    };
+
+    let with_lane = make(true);
+    let lane_positions = play(&with_lane);
+    assert_eq!(
+        lane_positions[0], lane_positions[1],
+        "both devices stay bar-aligned under a tempo lane"
+    );
+    assert_ne!(lane_positions[0], 0, "the sequencer advanced");
+    assert_eq!(with_lane.tempo_bpm(), 120.0);
+
+    let manual = make(false);
+    let manual_positions = play(&manual);
+    assert_eq!(manual_positions[0], manual_positions[1]);
+    assert_ne!(
+        lane_positions[0], manual_positions[0],
+        "the lane moves the devices' sequencers faster than manual 120"
+    );
 }
 
 #[test]

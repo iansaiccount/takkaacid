@@ -421,4 +421,20 @@ Five inputs/failure modes the spec implies and the tests must cover:
   `a_clip_envelope_targeting_tempo_is_rejected` and `Tempo.with_device`; `tests/persist.rs` version-61 pins,
   `a_tempo_lane_survives_save_and_load`, `a_version_60_document_loads_with_empty_automation`; unit test
   `midi::performance::tests::tempo_dial_agrees_with_the_shared_lane_mapping`. Gates: nextest workspace 3672 passed
-  (1 skipped), clippy clean, fmt clean. Task 2 pending.
+  (1 skipped), clippy clean, fmt clean.
+- Task 2 — done: `AudioRenderer::render_mono_at(out, tempo_bpm)` applies the override after device overrides and
+  before `push`, with `render_mono` delegating `None`; `ResolvedRack.tempo_bpm` carries
+  `rack_overrides.tempo.map(tempo_from_lane)` and one `effective_bpm` is used per block for every renderer, both strip
+  effect slots, rack effects and the pump beat; manual `tempo_bpm` atomic untouched. `chopper_stretch::pump` computes
+  the shown Tempo lane BPM and flatness at the playhead and tick+1, preparing at the lane BPM only when flat and
+  leaving the attached rendition when moving; `prepare` keeps its signature via `prepare_with_bpm`. Tests:
+  `tests/automation.rs` `a_renderer_takes_the_block_tempo_override_without_changing_the_manual_tempo`,
+  `a_tempo_lane_drives_song_playback_and_not_pattern_or_stopped`,
+  `a_tempo_lane_follows_seek_bar_step_and_loop_wrap`,
+  `all_devices_and_synced_effects_use_the_effective_block_tempo`; `audio/mixer.rs` unit test of the same name pins
+  `resolve_rack` tempo BPM (None outside Song tick) and the synced quarter-note echo interval passed to
+  `Engine::set` at 240 vs 120 BPM; `tests/chopper_live.rs`
+  `the_chopper_prepares_at_a_flat_tempo_lane_and_not_thrash_on_a_moving_one`. Gates: nextest workspace 3679 passed
+  (1 skipped), clippy clean, fmt clean. Ruling: the synced-echo interval is pinned at the `Engine::set` seam in
+  `audio/mixer.rs` rather than through a single-note Mixer render, where the existing delay silent-run skip would
+  drop a lone long echo; the Mixer integration test pins both devices' aligned stepping at the lane BPM.

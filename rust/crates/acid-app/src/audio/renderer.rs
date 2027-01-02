@@ -922,6 +922,12 @@ impl AudioRenderer {
 
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.
     pub fn render_mono(&mut self, out: &mut [f32]) {
+        self.render_mono_at(out, None);
+    }
+
+    /// The same block with an optional tempo override from the song's Tempo lane. The override replaces the
+    /// snapshot's `tempo_bpm` for this block only and never writes the manual atomic.
+    pub fn render_mono_at(&mut self, out: &mut [f32], tempo_bpm: Option<f32>) {
         let source = self.song.source();
         let mut params = self.state.snapshot();
         if params.transport == crate::device::Transport::Playing
@@ -963,6 +969,9 @@ impl AudioRenderer {
                     }
                 }
             }
+        }
+        if let Some(bpm) = tempo_bpm {
+            params.tempo_bpm = bpm;
         }
         self.push(&params);
         if matches!(source, PlaybackSource::Song) {

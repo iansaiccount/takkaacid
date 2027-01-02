@@ -1688,6 +1688,76 @@ fn stretch_rendition_recomputes_when_tempo_speed_tuning_or_transpose_changes() {
 }
 
 #[test]
+fn the_chopper_prepares_at_a_flat_tempo_lane_and_not_thrash_on_a_moving_one() {
+    use acid_app::automation::{self, AutomationLane, AutomationTarget, Curve, tempo_to_lane};
+    use acid_app::song::{PlaybackSource, SongSync};
+
+    let sample: Arc<[f32]> = (0..(0.5 * RATE) as usize)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let shared = Arc::clone(&rack.devices()[index].state);
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, 0.5);
+    shared.set_chopper_stretch(true);
+    shared.set_chopper_live(false);
+
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(&mut lane.points, 0, tempo_to_lane(180.0), Curve::Hold);
+    arrangement.rack_automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+
+    assert!(
+        chopper_stretch::pump(&rack, RATE),
+        "a flat Tempo lane prepares the rendition"
+    );
+    let flat = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!(
+        (flat.tempo_bpm - 180.0).abs() < 1e-3,
+        "prepared at the lane BPM, got {}",
+        flat.tempo_bpm
+    );
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a flat lane at the same BPM does not re-render"
+    );
+
+    // A moving linear lane leaves the attached rendition in place: no per-frame re-render storm.
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(&mut lane.points, 0, tempo_to_lane(120.0), Curve::Linear);
+    automation::set_point(&mut lane.points, 96, tempo_to_lane(240.0), Curve::Linear);
+    rack.arrangement_mut().rack_automation = vec![lane];
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    for _ in 0..8 {
+        assert!(
+            !chopper_stretch::pump(&rack, RATE),
+            "a moving tempo lane leaves the attached rendition alone"
+        );
+    }
+    let moving = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!(
+        Arc::ptr_eq(&flat, &moving),
+        "no per-frame replacement while the lane moves"
+    );
+    assert_eq!(rack.tempo_bpm(), 120.0, "manual tempo unchanged");
+}
+
+#[test]
 fn a_short_break_prepares_finite_renditions() {
     let sample: Arc<[f32]> = (0..128)
         .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)

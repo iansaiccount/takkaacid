@@ -571,6 +571,9 @@ struct ResolvedStrip {
 #[derive(Copy, Clone, Default)]
 struct ResolvedRack {
     master: f32,
+    /// The Tempo lane's block BPM when a Tempo lane drives this block, already converted from its normalised
+    /// value; `None` means the manual tempo applies.
+    tempo_bpm: Option<f32>,
     eq_on: bool,
     eq: [f32; 3],
     slots: [ResolvedSlot; 2],
@@ -678,6 +681,7 @@ fn resolve_rack(
     let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
     ResolvedRack {
         master: pick(ov.master, global.master.get()),
+        tempo_bpm: ov.tempo.map(crate::automation::tempo_from_lane),
         eq_on: pick(
             ov.eq_on,
             if global.eq_on.load(Ordering::Relaxed) {
@@ -709,6 +713,9 @@ fn render_slot(
     rack_sends: [&mut [f32]; 2],
     taps: &Taps,
     beat: Beat,
+    // The Tempo lane's block override for the renderer, and the effective block tempo for this strip's effects.
+    tempo_override: Option<f32>,
+    bpm: f32,
     // This strip's position in the rack, so a slot keyed to its own device resolves to `SELF`.
     position: usize,
     // Where this strip's two taps are written: its post-fader and pre-fader sound, both before the mute, each for another slot
@@ -720,7 +727,7 @@ fn render_slot(
     // Asked **before** the machine renders. A block that starts the transport is already playing by the time
     // `render_mono` returns, so the snap would never be taken on the one block it exists for.
     let quiet = slot.renderer.is_quiet();
-    slot.renderer.render_mono(frame);
+    slot.renderer.render_mono_at(frame, tempo_override);
     // The strip's EQ, first in its chain and so before the pre tap, the fader, the mute and every send. Its four controls
     // are read here once a block; a band that is settled at 0 dB leaves the block untouched.
     slot.eq.set(strip.eq_on, strip.eq);
@@ -733,10 +740,9 @@ fn render_slot(
     let (left_gain, right_gain) = pan_gains(pan);
     // Both engines' five controls, read once per block, and `set` before they are fed so an effect switched off in this block
     // is already cleared rather than dumping the tail it was holding.
-    let tempo = slot.state.tempo_bpm.get();
     for (index, effect) in slot.effects.iter_mut().enumerate() {
         if let Some(engine) = effect.engine.as_mut() {
-            engine.set(&strip.slots[index], tempo);
+            engine.set(&strip.slots[index], bpm);
             engine.refresh_sample(&slot.state.slots[index], &mut effect.modulator_sample);
         }
         effect.feeding = false;
@@ -1317,8 +1323,10 @@ impl Mixer {
             .slots
             .first()
             .map_or(crate::state::DEFAULT_BPM, |state| state.tempo_bpm.get());
+        // One effective BPM for the block: the Tempo lane's override while the Song plays, otherwise the manual cell.
+        let effective_bpm = rack_resolved.tempo_bpm.unwrap_or(rack_bpm);
         let pump_step = if playing {
-            f64::from(rack_bpm) / 60.0 / f64::from(self.sample_rate)
+            f64::from(effective_bpm) / 60.0 / f64::from(self.sample_rate)
         } else {
             0.0
         };
@@ -1385,6 +1393,8 @@ impl Mixer {
                     [&mut send0[..n], &mut send1[..n]],
                     &taps,
                     beat,
+                    rack_resolved.tempo_bpm,
+                    effective_bpm,
                     0,
                     (&mut next_keys[0], &mut next_keys_pre[0]),
                 );
@@ -1425,6 +1435,8 @@ impl Mixer {
                         [&mut send0[..n], &mut send1[..n]],
                         &taps,
                         beat,
+                        rack_resolved.tempo_bpm,
+                        effective_bpm,
                         index + 1,
                         (&mut next_keys[index + 1], &mut next_keys_pre[index + 1]),
                     );
@@ -1447,7 +1459,7 @@ impl Mixer {
             self.render_rack(
                 &published.global,
                 &rack_resolved,
-                rack_bpm,
+                effective_bpm,
                 [&mut send0[..n], &mut send1[..n]],
                 lchunk,
                 rchunk,
@@ -1809,6 +1821,111 @@ mod tests {
         slot.set_sample(None);
         engine.refresh_sample(&slot, &mut seen);
         assert!(seen.is_none(), "clearing the slot clears the engine's copy");
+    }
+
+    #[test]
+    fn all_devices_and_synced_effects_use_the_effective_block_tempo() {
+        // ResolvedRack carries the Tempo lane as BPM and nothing while the song is not playing.
+        let rack = crate::device::Rack::from_saved(&crate::persist::SavedState::default());
+        rack.set_tempo_bpm(120.0);
+        let global = rack.global_arc();
+        let mut compiled = crate::arrangement::CompiledSong::default();
+        let mut lane =
+            crate::automation::AutomationLane::new(crate::automation::AutomationTarget::Tempo);
+        crate::automation::set_point(
+            &mut lane.points,
+            0,
+            crate::automation::tempo_to_lane(240.0),
+            crate::automation::Curve::Hold,
+        );
+        compiled.rack_automation.push(lane);
+        let resolved = resolve_rack(&global, Some(&compiled), Some(0));
+        let bpm = resolved.tempo_bpm.expect("the tempo lane resolves to BPM");
+        assert!((bpm - 240.0).abs() < 1e-3, "lane BPM is 240, got {bpm}");
+        assert_eq!(resolve_rack(&global, Some(&compiled), None).tempo_bpm, None);
+        assert_eq!(resolve_rack(&global, None, Some(0)).tempo_bpm, None);
+
+        // The block BPM reaches a synced delay's engine.set: a quarter note echoes at 12k samples at 240 BPM and
+        // 24k at 120.
+        let echo_at = |bpm: f32| -> usize {
+            let mut spares = vec![Some(Delay::new(48_000.0, DELAY_SECONDS))];
+            let mut engine =
+                build_engine(EffectKind::Delay, 48_000.0, &mut spares).expect("a delay builds");
+            let mut slot = ResolvedSlot {
+                on: false,
+                knobs: [
+                    acid_core::delay::position_of(
+                        acid_core::delay::Division::Quarter,
+                        acid_core::delay::affordable(DELAY_SECONDS),
+                    ),
+                    0.0,
+                    0.5,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ],
+                switches: [false, false],
+                mode: 0,
+            };
+            engine.set(&slot, bpm);
+            slot.on = true;
+            engine.set(&slot, bpm);
+            let n = 30_000;
+            let mut input = vec![0.0f32; n];
+            input[0] = 1.0;
+            let mut left = vec![0.0f32; n];
+            let mut right = vec![0.0f32; n];
+            engine.process(&input, &[], &mut left, &mut right, Beat::default());
+            left.iter()
+                .enumerate()
+                .skip(50)
+                .find(|(_, sample)| sample.abs() > 1e-5)
+                .map(|(index, _)| index)
+                .expect("the delay echoes")
+        };
+        let fast = echo_at(240.0);
+        let slow = echo_at(120.0);
+        assert!(
+            (11_900..=12_100).contains(&fast),
+            "a quarter at 240 BPM echoes after 12k samples: {fast}"
+        );
+        assert!(
+            (23_900..=24_100).contains(&slow),
+            "a quarter at 120 BPM echoes after 24k samples: {slow}"
+        );
+    }
+
+    #[test]
+    fn resolve_rack_carries_the_tempo_lane_as_bpm() {
+        let rack = crate::device::Rack::from_saved(&crate::persist::SavedState::default());
+        rack.set_tempo_bpm(120.0);
+        let global = rack.global_arc();
+        let mut compiled = crate::arrangement::CompiledSong::default();
+        let mut lane =
+            crate::automation::AutomationLane::new(crate::automation::AutomationTarget::Tempo);
+        crate::automation::set_point(
+            &mut lane.points,
+            0,
+            crate::automation::tempo_to_lane(240.0),
+            crate::automation::Curve::Hold,
+        );
+        compiled.rack_automation.push(lane);
+        let resolved = resolve_rack(&global, Some(&compiled), Some(0));
+        let bpm = resolved.tempo_bpm.expect("the tempo lane resolves to BPM");
+        assert!((bpm - 240.0).abs() < 1e-3, "lane BPM is 240, got {bpm}");
+        assert_eq!(
+            resolve_rack(&global, Some(&compiled), None).tempo_bpm,
+            None,
+            "no playback tick means the manual tempo applies"
+        );
+        assert_eq!(
+            resolve_rack(&global, None, Some(0)).tempo_bpm,
+            None,
+            "no song means the manual tempo applies"
+        );
     }
 
     #[test]
