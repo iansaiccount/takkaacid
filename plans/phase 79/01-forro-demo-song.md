@@ -499,4 +499,32 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     `tests/sampler_patches.rs`, `src/ui/banks.rs`, `examples/earcheck-demos.rs`, `README.md`,
     `.agents/skills/takkaacid-song/SKILL.md`, this plan. Commit: `ba4720ef` (`fix(forro): resolve review findings in
     Xote da Lua and tests` on `forro-demo-song`).
-- Task 5b pending (refresh.py/CREDITS/guide wording incl. 3+3+2 attribution and any guide facts).
+- **Task 5b — review findings fixed in `kits/refresh.py`, `kits/CREDITS.md` and baião wording (done).**
+  - **Major 3 (`refresh.py` regeneration hazard):** added `forro` to `NATIVE_KITS` with its note and provenance
+    matching the generated section; added `NATIVE_POOL` for the ten self-authored forró pool recordings (`sanfona-low`,
+    `sanfona-high`, `rabeca-low`, `rabeca-high`, `cavaquinho-mid`, `baixo-pizz`, `triangle-open`, `zabumba-low`,
+    `zabumba-stick`, `pandeiro-open`) with roots, measured seconds, looped/pitched flags, descriptions and provenance
+    `self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by
+    rust/crates/acid-app/examples/forro_samples.rs`; normal runs skip fetching/writing them (the Rust example owns
+    them) and merge them into `manifest["pool"]`, so `pool_credits` renders their rows and counts 75 instruments and
+    150 recordings. Rewrote the `credits()` header to say only fetched WAVs are CC0 and that the `oddity`/`forro` kits
+    and ten forró pool recordings are self-authored original synthesis, and corrected the "fetched every recording"
+    sentence to say refresh.py fetched/shaped the third-party recordings while the self-authored ones are rendered by
+    the Rust examples. Added `--credits-only`: builds the kit and pool manifests from the static tables (`KITS`, `POOL`
+    with each committed WAV's measured frame count, `NATIVE_KITS`, `NATIVE_POOL`) and writes `CREDITS.md` without
+    curl/ffmpeg or any WAV write. `python3 rust/crates/acid-app/kits/refresh.py --credits-only` run from the repo root
+    regenerated `CREDITS.md`; a second run left it byte-identical (`sha256 0ae0f2e7…` both times, `git diff` clean
+    after the second run). Generated page verified to contain the `## `forro`` section and all 16 `forro/*.wav` rows,
+    all 10 native pool rows and their provenance, the 75 instruments / 150 recordings line and the ten-recordings
+    sentence, and every kit/pool name. `python3 -m py_compile` passed; no new dependencies.
+  - **Minor 2 (3+3+2 attribution):** reworded `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md` (paragraph,
+    demo-table row and arranged-WAV row) so the zabumba keeps the forró 1-2-3-pause groove while the bass carries the
+    3+3+2 baião syncopation; `docs/guide/check.sh` now pins `'zabumba keeps the forró 1-2-3-pause groove'` and
+    `'the bass carries the 3+3+2 baião syncopation'` instead of the old combined phrase. Bar-39 two-beat-stop wording
+    and its pin stayed intact.
+  - Gates: `cargo nextest run --workspace` 3665 passed / 1 skipped (pre-existing skip); `cargo clippy --workspace
+    --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`;
+    `python3 -m py_compile rust/crates/acid-app/kits/refresh.py` clean.
+  - Files changed: `rust/crates/acid-app/kits/refresh.py`, `rust/crates/acid-app/kits/CREDITS.md`,
+    `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md`, `docs/guide/check.sh`, this plan. Commit: see
+    `git log` (Task 5b commit on `forro-demo-song`).

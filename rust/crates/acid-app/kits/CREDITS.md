@@ -2,7 +2,7 @@
 
 Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right, so nothing goes in this folder that does not say CC0 in its own source's words. The `oddity` and `forro` kits and the ten self-authored forró pool recordings (`sanfona-low`, `sanfona-high`, `rabeca-low`, `rabeca-high`, `cavaquinho-mid`, `baixo-pizz`, `triangle-open`, `zabumba-low`, `zabumba-stick`, `pandeiro-open`) are the exception: they are original synthesis written in this repository, not recordings from any collection.
 
-`refresh.py` beside this page fetched every recording, shaped it, and generated this page from the same table — so a credit and the bytes beside it cannot disagree.
+`refresh.py` beside this page fetched every third-party recording and shaped it (the self-authored recordings are rendered by the Rust examples named below), and generated this page from the same table — so a credit and the bytes beside it cannot disagree.
 
 ## Collections
 

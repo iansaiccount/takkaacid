@@ -1510,7 +1510,8 @@ for fact in \
   'wordless choir `CORO` (`CORO`)' \
   'half-time feel written on the `1/16` grid with every strike and note on the even steps' \
   'the drums and bass enter at bar 8 for the swung xote' \
-  'forró 1-2-3-pause / 3+3+2 groove' \
+  'zabumba keeps the forró 1-2-3-pause groove' \
+  'the bass carries the 3+3+2 baião syncopation' \
   '8-bar interlude and breque (bar 39 a two-beat stop)' \
   '8-bar half-time bridge in E major a tone up' \
   '24-bar baião on straight sixteenths' \

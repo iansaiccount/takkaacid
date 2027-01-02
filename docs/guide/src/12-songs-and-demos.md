@@ -192,8 +192,8 @@ into baião, and a D major final xote resolving on D. Its seven devices are DRUM
 (`CORO`) and cavaquinho `CAVAQUINHO` (`CAVAQUINHO`), each with sixteen one-bar patterns on the `1/16` grid. The intro is a
 half-time feel written on the `1/16` grid with every strike and note on the even steps — nylon guitar arpeggios, the
 violin's eight-bar melody and wordless choir, with no drums, bass or accordion — and the drums and bass enter at bar 8 for
-the swung xote (`Swing` automation around 0.32), whose zabumba keeps the forró 1-2-3-pause / 3+3+2 groove and the triangle
-a sixteenth stream. Its 80-bar full-length timeline runs 8-bar half-time intro, 16-bar xote verse, 8-bar xote chorus with
+the swung xote (`Swing` automation around 0.32), where the zabumba keeps the forró 1-2-3-pause groove, the bass carries
+the 3+3+2 baião syncopation and the triangle plays a sixteenth stream. Its 80-bar full-length timeline runs 8-bar half-time intro, 16-bar xote verse, 8-bar xote chorus with
 choir, 8-bar interlude and breque (bar 39 a two-beat stop), 8-bar half-time bridge in E major a tone up, 24-bar baião on
 straight sixteenths (`Swing` around 0.03) with sanfona melody and violin answers, and an 8-bar final swung xote returning
 to D. The rack carries reverb and synced 1/8 delay sends and a warm EQ; each strip has a compressor or chorus insert with
