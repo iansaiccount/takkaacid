@@ -535,5 +535,5 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
   clean, `cargo fmt --check` clean, `./docs/guide/check.sh` `guide: ok`, `python3
   rust/crates/acid-app/kits/refresh.py --credits-only` leaves `CREDITS.md` byte-identical. `pgrep -a Xvfb` prints
   nothing; `pgrep -x takka-acid` prints only the pre-existing release instance PID 2998448 (`target/release/takka-acid`,
-  started 15:02 local, not launched by this branch's tasks). Branch `forro-demo-song` pushed to `origin` and a PR opened
+  started 15:02 local, not launched by this branch's tasks). Branch `forro-demo-song` pushed to `origin` and PR #128 opened
   against `main`; never pushed directly to `main`.
