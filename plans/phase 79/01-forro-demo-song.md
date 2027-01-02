@@ -416,4 +416,38 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     rms, xote/baião/final 0.043–0.064 rms, peaks 0.063–0.490), no silent bar and no ceiling hit; mix left unchanged.
   - Files changed: `src/demo/xote_da_lua.rs` (new), `src/demo.rs`, `src/demo/contract_tests.rs`,
     `tests/demo_levels.rs`, this plan. Commit: `feat(forro): add Xote da Lua demo song` on `forro-demo-song`.
-- Tasks 4–5 pending.
+- **Task 4 — Update the book, README, EAR_TESTING and guide checks (text/pins done; screenshots pending as Task 4b).**
+  - Updated the book pages to what now ships: `docs/guide/src/01-what-it-is.md` (seventeen demos, all seventeen full-rack
+    arranged), `11-the-bank.md` (ten newer songs), `12-songs-and-demos.md` (seventeen demo names ending in **Xote da Lua**,
+    all seventeen full-rack arranged, one demo path seventeen, and a full **Xote da Lua** paragraph: 7 devices, 80 bars,
+    92 BPM/about 3:29, Bm intro → D xote → E bridge → D final, half-time even-step `1/16` intro with guitar/violin/choir,
+    drums + bass at bar 8, `FORRO TRIO`/`Forro` kit, `BAIXO`, `VIOLAO`, `SOLO VIOLIN`, `SANFONA`, `CORO`, `CAVAQUINHO`,
+    1-2-3-pause/3+3+2 groove, breque bar 39, half-time E bridge, straight-16th baião, final xote, effects/automation),
+    `19-a-devices-card.md` and `22-the-drum-machine.md` (sixteen factory kits with `Forro` and its `src/forro_kit.rs` /
+    `examples/forro_samples.rs` synthesis; seventeen demos with `Xote da Lua`), `26-the-sampler.md` (eight factory
+    banks/128 patches, `Forro` in the bank list and table, seven newer banks, 140 CC0 recordings + 10 self-authored forró
+    recordings = 150, `src/forro_kit.rs`/`src/forro_samples.rs` provenance, eight factory banks), `27-the-poly-sampler.md`,
+    `05-the-three-cards.md` and `20-reference.md` (bank lists gain `Forro`; kit browser sixteen factory kits).
+    `README.md` updated (sixteen factory kits with `Forro`, sixteen kits in the binary, seventeen demos with `Xote da Lua`
+    summary, sampler credits note). `EAR_TESTING.md` updated (seventeen demos, `Xote da Lua` paragraph, demo-table row
+    `1/16`/16/80/92/0.30, `xote-da-lua-song.wav` row, "fifteen above", seventeen arranged WAVs).
+  - Updated `docs/guide/check.sh`: positive pins for seventeen demos, `Xote da Lua` name and description facts (80 bars,
+    92 BPM, three minutes twenty-nine seconds, seven devices, `FORRO TRIO`/`Forro`, `SANFONA`, `SOLO VIOLIN`, `CORO`,
+    half-time even-step intro, drums+bass bar 8, 1-2-3-pause/3+3+2, breque bar 39, half-time bridge, baião straight
+    sixteenths, final xote, effects/clip envelope), `Sixteen kits ship` with `Forro` synthesis pins, sampler
+    `128 patches across them`, `Forro` bank pin, 140 CC0 + 10 self-authored = 150 recordings pins, `The eight factory
+    banks are the box it arrives with`, and README `Sixteen ship under `FACTORY``; added `gone` guards for the stale
+    sixteen-demo wording, `Fifteen kits ship`/`The fifteen factory kits`/`The fifteen that ship`/`Fifteen ship under`,
+    `The seven factory banks`/`The six new banks`/`Each of the other six factory banks`/`112 patches across them`,
+    `Every recording is **CC0**`, bank lists without `Forro` (`Crazy` and `Your Patches`), and `the nine newer songs`.
+    Kept every still-true existing pin (`140 recordings from seven CC0 collections`, `the sixteen`, `sixteen one-bar
+    patterns`, `sixteen rows`/`sixteen voices`, the `gone 'seventeen rows'` guard). No guide text contains
+    "seventeen rows".
+  - `./docs/guide/check.sh` from the repo root: `guide: ok` (exit 0). No Rust files changed, so the cargo gates were not
+    re-run (Task 3 already green: nextest 3662 passed / 1 skipped, clippy and fmt clean).
+  - Files changed: `docs/guide/src/{01,05,11,12,19,20,22,26,27}*.md`, `README.md`, `EAR_TESTING.md`,
+    `docs/guide/check.sh`, this plan. Commit: see `git log` (Task 4 commit on `forro-demo-song`).
+  - **Task 4b pending:** retake the affected screenshots (`banks-card.png`, `sampler-card.png`, `kit-browser.png`) and
+    update `docs/guide/src/img/README.md`, per the plan's screenshot step; `img/README.md` was intentionally not touched
+    here.
+- Tasks 5 pending.

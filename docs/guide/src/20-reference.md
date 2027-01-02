@@ -121,7 +121,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | drag a dial in the amp row | that amp-envelope control — `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` |
 | click `ZONE`'s up/down keys | pick which of the patch's zones sounds for a key that reaches none of them; each click steps one zone and wraps at the ends, and a one-zone patch stays at `01` |
 | click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
-| click the patch name | open the shared patch card: the `BANK:` selector (`TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy` and `Your Patches` when you have patches), a `search` filter row, a row per patch with the playing one lit and a pencil on every row, the audition headphone beside `PATCH`, `NEW PATCH FROM A SAMPLE`, `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
+| click the patch name | open the shared patch card: the `BANK:` selector (`TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy`, `Forro` and `Your Patches` when you have patches), a `search` filter row, a row per patch with the playing one lit and a pencil on every row, the audition headphone beside `PATCH`, `NEW PATCH FROM A SAMPLE`, `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay; a custom patch the other kind made is copied into this kind's folder first |
 | click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
 | click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it raw as a patch of your own named after it and rooted at the note it is sounding, and the new patch's edit card opens on the draft; `CANCEL` loads nothing |
@@ -462,7 +462,7 @@ existed opens on those defaults.
 On the sampler the patch's **name** —
 `SAMPLER INIT` on a fresh one — sits in `DEVICE`'s top row. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is the shared bank card: the
-`BANK:` selector over `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy` and `Your Patches`
+`BANK:` selector over `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy`, `Forro` and `Your Patches`
 when you have patches, the `search` filter row above the voice list, a row per patch with the playing one lit and a pencil on
 every row, a **headphone button** at its top right whose tip reads `AUDITION` and which toggles a loop of the first sounding zone
 of the patch row under the pointer, `NEW PATCH FROM A SAMPLE` in the title row, and `PREV`/`NEXT` paging with `PAGE n / m` and
@@ -687,7 +687,7 @@ before it, both before the source's mute.
 | `failed: <reason>` | the stream is not running, and why |
 | `CLOSE` | put the card away |
 
-**The kit browser:** `KITS`, `FACTORY`, `MY KITS`, `IMPORT`, `CLOSE`, each of the fifteen factory kits marked `- READ ONLY`,
+**The kit browser:** `KITS`, `FACTORY`, `MY KITS`, `IMPORT`, `CLOSE`, each of the sixteen factory kits marked `- READ ONLY`,
 and the row being asked about on `<name> - click again to replace`. Its `IMPORT` and `CLOSE` explain themselves on hover; a kit
 row is a name and says nothing more.
 

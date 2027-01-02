@@ -1,8 +1,8 @@
 # takka-acid
 
 A groove box with **eleven kinds of machine**, written in Rust: a TB-303-style acid bass synth, a drum machine with
-fifteen factory kits — classic electronic drum machines (606, 707, 727, 808, 909, LinnDrum, RX5 and Synth Perc), acoustic
-drums, African, Darbuka, Samba and Bahia percussion, a Vox vocal kit and the self-authored Oddity — a pitched sampler, a polyphonic sampler with a piano roll editor, two
+sixteen factory kits — classic electronic drum machines (606, 707, 727, 808, 909, LinnDrum, RX5 and Synth Perc), acoustic
+drums, African, Bahia, Darbuka, Forro and Samba percussion, a Vox vocal kit and the self-authored Oddity — a pitched sampler, a polyphonic sampler with a piano roll editor, two
 FM synths (the six-operator `FM` and the four-operator `TEXZY`), a subtractive-analog `JUNIOR` poly, the one-sample
 `RE-PLAYER`, the breakbeat `CHOPPER`, a Casio CZ-style phase-distortion `CEAZY`, and the Korg M1-style PCM workstation
 `CORGY` — a real-time audio engine and an egui panel that looks like the machine it is named after.
@@ -43,7 +43,7 @@ an **FM synth**, the **JUNIOR** subtractive poly, the **TEXZY** four-operator FM
 - **Panel** (`rust/crates/acid-app`, egui/eframe): painted to look like a 303 — silkscreen legends, lit keys, a chasing
   step row — with the seven tone knobs, a performance row, and a transport row.
 - **Drums** (`rust/crates/acid-core::drums`, with the kits in `acid-app`): sixteen sample voices per machine, each with its own
-  envelope and a three-way filter; a kit is a folder of WAVs, and fifteen ship in the binary.
+  envelope and a three-way filter; a kit is a folder of WAVs, and sixteen ship in the binary.
 
 ## The drum machine
 
@@ -67,13 +67,13 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   the accent gesture. The selection stays where it is after a write, because a step here holds sixteen voices and a hand writes
   several before moving on. `h` is `HIT`'s key, `l` / `b` / `p` pick the filter's sides; the letter that presses a control is
   underlined on it, and every control in the dial row explains itself on hover.
-- **A voice's sound is a kit.** Fifteen ship under `FACTORY` — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`,
-  `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox` — each read-only: editing one copies it
+- **A voice's sound is a kit.** Sixteen ship under `FACTORY` — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`,
+  `Bahia`, `Darbuka`, `Forro`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox` — each read-only: editing one copies it
   under a free name. `MY KITS` starts empty and holds your own; a kit is a folder of WAVs plus a `kit.json` under
   `$XDG_DATA_HOME/takka-acid/kits/<name>/`, written when an edited kit is saved or a folder of WAVs is imported, so a kit can be
   copied, edited by hand and handed on. The device's hover tip and the device card's `KIT` row show the kit name, and the
   card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every fetched sample came from
-  (all CC0) and that `Oddity` is self-authored synthesis.
+  (all CC0) and that `Oddity` and `Forro` are self-authored synthesis.
 - **Demo rows on a drum machine.** Every demo row loads its whole rack and timeline from a drum machine too, as an unsaved
   `New song`; the song's own Drums device carries its grooves in `A1`…`A8` (for the seven converted songs, the original eight
   grooves). There is no separate drum-bank path.
@@ -420,7 +420,7 @@ docs/                  design notes and review material
 
 One dependency is licensed differently and is worth naming here: the sampler's compressed-file door is
 [`symphonia`](https://github.com/pdeljanov/Symphonia), which is **MPL-2.0**. This build turns on its `mp3`, `flac` and `id3v2`
-support and nothing else. The factory kits' fetched recordings and self-authored `Oddity` synthesis have their own page,
+support and nothing else. The factory kits' fetched recordings and self-authored `Oddity` and `Forro` synthesis have their own page,
 [`rust/crates/acid-app/kits/CREDITS.md`](rust/crates/acid-app/kits/CREDITS.md), because a sample's provenance is a different
 question from a library's licence. The eight bundled DX7 factory banks are CC0 1.0 Universal (public domain dedication)
 data credited to Yamaha Black Boxes; their source URLs, headings and SHA-256 values are in
@@ -454,9 +454,9 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 
 ## Demo songs and saving
 
-Sixteen demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
+Seventeen demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
 the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
-**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**. All sixteen are full-rack arranged
+**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**, **Made to Love** and **Xote da Lua**. All seventeen are full-rack arranged
 songs with effects and automation. The seven original rows keep their original line and fill as their
 first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's `A1`–`A8`: **Slow Acid** (five devices, a
 128-bar about four minutes twenty seconds A-minor `Am9`–`Fmaj7`–`Dm9`–`Em7` timeline at 118 BPM), **Hard Techno Acid** (six
@@ -467,7 +467,7 @@ minutes nineteen seconds E-minor intro-verse-pre-chorus-chorus-solo-bridge-final
 devices, a 112-bar about four minutes eighteen seconds E-Dorian timeline at 104 BPM with swing 0.12), **Acid Jazz** (six
 devices, a 112-bar about three minutes twelve seconds A-minor 1/8T triplet timeline at 140 BPM) and **Fast Acid** (six
 devices, a 160-bar about four minutes thirteen seconds E-minor 1/32 timeline at 152 BPM with its big final drop). The other
-nine are full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor (Cm7-Fm7-Bb7-Eb)
+ten are full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor (Cm7-Fm7-Bb7-Eb)
 timeline at 126 BPM), **Stay** (five devices, a 96-bar about three minutes forty-two seconds B Dorian funk/soul timeline at
 104 BPM), **Bookem** (five devices, a 160-bar about three minutes forty-one seconds E-minor atmospheric drum and bass
 timeline at 174 BPM on the CHOPPER's factory `dnb-174` break), **Tabla Trance** (six devices — the CORGY `TABLA BAY`,
@@ -483,7 +483,10 @@ CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`
 CEAZY `CLAVINET` and TEXZY `HORNS` — and a 96-bar about three minutes thirty-nine seconds Eb-major smooth soul timeline at
 105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS` on
 `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 112-bar about
-three minutes thirty-seven seconds A-major upbeat Motown timeline at 124 BPM). They are read-only, and picking any demo row
+three minutes thirty-seven seconds A-major upbeat Motown timeline at 124 BPM) and **Xote da Lua** (seven devices — DRUMS
+`FORRO TRIO` on the new `Forro` kit, PolySampler `BAIXO`, `VIOLAO`, `VIOLINO` on `SOLO VIOLIN`, `SANFONA`, `CORO` and
+`CAVAQUINHO` — and an 80-bar about three minutes twenty-nine seconds acoustic forró timeline at 92 BPM with a half-time
+intro, xote, breque, half-time bridge, baião and final xote). They are read-only, and picking any demo row
 loads its whole rack and timeline as a new song called "New song", unsaved, from any face including a drum machine and the
 PolySampler; there is no sketch or drum-bank path. A first run and `NEW` open a simple single-303 starter line named `New song`, not a demo rack. The `BANKS` browser keeps a `search` field, the `ALL` `SONGS` `BANKS` `RACKS` `DEMOS` chips, a pager
 row with `PREV`/`NEXT` and a `PAGE n / m` readout, and wheel scrolling, and resets to page 1 when the search or chip changes;

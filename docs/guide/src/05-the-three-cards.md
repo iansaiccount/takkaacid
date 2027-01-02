@@ -53,7 +53,7 @@ nothing matches, `NOTHING MATCHES` is drawn in the voice area and in the bank me
 so the field remains usable while the menu is open, and its own `PREV`/`NEXT` and `PAGE n / m` page the filtered bank
 titles. On the sampler's `PATCH` card the same card adds the audition headphone, the pencil on every patch row and the
 `NEW PATCH FROM A SAMPLE` import key, and its bank selector lists `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`,
-`Orchestral`, `Percussion`, `Crazy` and `Your Patches` when you have patches.
+`Orchestral`, `Percussion`, `Crazy`, `Forro` and `Your Patches` when you have patches.
 
 ## A device's card — `F3`, or the caret on its cell
 
@@ -66,7 +66,7 @@ happened to pass over. [`19-a-devices-card`](19-a-devices-card.md) is that page.
 
 ## The kit browser — `KIT` on a drum machine's card
 
-The fifteen factory kits, then the player's own, with `IMPORT` and `CLOSE`. It is opened from the kit picker in the drum
+The sixteen factory kits, then the player's own, with `IMPORT` and `CLOSE`. It is opened from the kit picker in the drum
 machine's `DEVICE` box or from its card's `KIT` row, and puts the card away, like every other card does. [`19-a-devices-card`](19-a-devices-card.md#the-kit) is the card's side of it
 and [`22-the-drum-machine`](22-the-drum-machine.md) the machine's.
 

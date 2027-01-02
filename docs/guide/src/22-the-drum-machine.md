@@ -148,12 +148,14 @@ sound in it, not that the machine is broken.
 
 ![The kit browser](img/kit-browser.png)
 
-Fifteen kits ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`,
+Sixteen kits ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `Forro`, `LinnDrum`, `Oddity`,
 `RX5`, `Samba`, `Synth Perc` and `Vox` — under `FACTORY`, each row marked `- READ ONLY`, and the player's own under
 `MY KITS` with `IMPORT` and `CLOSE` along the bottom. `606`, `707`, `727`, `808`, `909`, `LinnDrum`, `RX5` and `Synth Perc`
 are electronic drum-machine kits, `Acoustic` is recorded drums and percussion, `African`, `Darbuka`, `Samba` and `Bahia` are
 hand-percussion kits, `Vox` is a vocal kit whose phrases run up to 3.0 s, and `Oddity` is a self-authored kit synthesised by
-`src/oddity_kit.rs` and written by `examples/oddity_kit.rs`. A click on a row loads that kit into the device; while the kit
+`src/oddity_kit.rs` and written by `examples/oddity_kit.rs`. `Forro` is a self-authored forró kit — zabumba, bacalhau,
+triangle, pandeiro and ganzá — synthesised by `src/forro_kit.rs` and written by `examples/forro_samples.rs`. A click on a row
+loads that kit into the device; while the kit
 on the panel has edits that are not on disk, the first click only asks and the second one loads, the same two-click rule
 as loading over an unsaved song.
 
@@ -164,18 +166,19 @@ else. A kit whose samples will not read
 still loads: the voices that failed are silent and the status line names the file to replace. `kits/CREDITS.md` in the
 repository records where every fetched sample in the factory kits came from and that the fetched samples are all CC0, and
 that `Oddity`'s voices are self-authored original synthesis synthesised by `src/oddity_kit.rs` and written by
-`examples/oddity_kit.rs`, not recordings.
+`examples/oddity_kit.rs`, and that `Forro`'s voices are self-authored original synthesis synthesised by `src/forro_kit.rs`
+and written by `examples/forro_samples.rs`, not recordings.
 
 ## The demos, as drums
 
-`BANKS` is the same browser the 303 opens ([`12-songs-and-demos`](12-songs-and-demos.md)), with the same sixteen demo names
+`BANKS` is the same browser the 303 opens ([`12-songs-and-demos`](12-songs-and-demos.md)), with the same seventeen demo names
 under the `DEMOS` chip — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz**, **Fast Acid**,
-**Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**, **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**
-and **Made to Love**. **All sixteen are full-rack arranged songs**, so every demo row loads its whole rack, effects, sixteen
+**Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**, **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**,
+**Made to Love** and **Xote da Lua**. **All seventeen are full-rack arranged songs**, so every demo row loads its whole rack, effects, sixteen
 one-bar patterns per device, timeline, automation and clip envelopes as an unsaved `New song` from a drum machine too,
 replacing the session's machines and the drum machine with the song's own. A song's Drums device carries the grooves — for
 the seven converted songs, its `A1` to `A8` are the original eight grooves — and loading over an unsaved session takes the
-same two-click replace guard as loading a song. Pick any of the sixteen on
+same two-click replace guard as loading a song. Pick any of the seventeen on
 this face and press `PLAY` to hear the full arrangement with its drums.
 
 ## Learning a drum control

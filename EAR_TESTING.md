@@ -24,7 +24,7 @@ What you can judge here:
 - the attack is a pluck, not a flat drone, and the tone darkens as the note falls away (the filter envelope closing)
 - **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
 - a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
-- a demo from the card: all sixteen are full-rack arranged songs, and every row loads its whole rack, effects, patterns,
+- a demo from the card: all seventeen are full-rack arranged songs, and every row loads its whole rack, effects, patterns,
   timeline and automation as an unsaved `New song` from any face, including a drum machine and the `PolySampler`; the
   first seven keep their original line and fill as `A1`–`A8` and their original grooves as the Drums device's `A1`–`A8`
 - the first run and `NEW`: a simple single-303 starter line named `New song`, not a demo rack
@@ -75,7 +75,7 @@ its neighbour, the filter is doing something you have not accounted for — that
 
 ## The demo songs, by ear
 
-Sixteen demos load from the card, and **all sixteen are full-rack arranged songs** — several devices, sixteen one-bar
+Seventeen demos load from the card, and **all seventeen are full-rack arranged songs** — several devices, sixteen one-bar
 patterns per device, effects and mix, a full-length timeline, automation and clip envelopes — and every row loads its whole
 rack and timeline as an unsaved `New song`, selecting the `SONG` playback source. The seven original rows keep their original
 line and fill as their first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's `A1`–`A8`, then
@@ -130,6 +130,18 @@ on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and J
 a 112-bar (about three minutes thirty-seven seconds) A-major upbeat Motown timeline with automation and clip envelopes at 124
 BPM, more energetic than Velvet Soul.
 
+**Xote da Lua** is a tenth full-rack arranged song: an 80-bar original acoustic forró song at 92 BPM with a B minor
+half-time intro, a D major xote, an E major half-time bridge that lifts into baião, and a D major final xote resolving on D.
+Seven devices: DRUMS `FORRO TRIO` on the new `Forro` kit (zabumba, bacalhau, triangle, pandeiro and ganzá), PolySampler
+`BAIXO` (`BAIXO`), `VIOLAO` (`VIOLAO`), `VIOLINO` (`SOLO VIOLIN`), `SANFONA` (`SANFONA`), `CORO` (`CORO`) and `CAVAQUINHO`
+(`CAVAQUINHO`), each with sixteen one-bar patterns on the `1/16` grid. The intro is a half-time feel written on the `1/16`
+grid with every strike and note on the even steps — nylon guitar arpeggios, violin melody and wordless choir, no drums or
+bass — and the drums and bass enter at bar 8 for the swung xote (`Swing` around 0.32) with the forró 1-2-3-pause / 3+3+2
+zabumba groove. Timeline: 8-bar half-time intro, 16-bar xote verse, 8-bar chorus with choir, 8-bar interlude and breque
+(bar 39 a two-beat stop), 8-bar half-time E-major bridge a tone up, 24-bar baião on straight sixteenths (`Swing` around
+0.03) and an 8-bar final swung xote returning to D; reverb and synced 1/8 delay sends, warm EQ, strip compressor/chorus
+inserts, automation sweeps and one clip envelope per device.
+
 | Demo | Grid | Steps | Bars | BPM | Shuffle | Listen for |
 |---|---|---|---|---|---|---|
 | Slow Acid | `1/16` | 16 | 128 | 118 | 0.0 | the original line and fill in `A1`–`A8` under the same saw patch, now two 303s with `ACID ECHO` answering over JUNIOR `ROUND PAD` and CORGY `RHODES EP`; the `909` kick four to the floor, the long cutoff/resonance/envmod build, the breakdown/builds and the resolving `Am9` outro |
@@ -148,12 +160,13 @@ BPM, more energetic than Velvet Soul.
 | Bristol Rain | `1/16` | 16 | 96 | 84 | 0.0 | five-machine full-length trip hop: CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD` in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; dusty chopped drums, dark sub, detuned keys and eerie flute lead over the 96-bar timeline |
 | Velvet Soul | `1/16` | 16 | 96 | 105 | 0.0 | six-machine full-length smooth soul: DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` over an Eb-major cycle; intro, verses, choruses, strings-feature breakdown, build, final chorus and resolving outro; laid-back kit, warm keys, clavinet and horn answers over the 96-bar timeline |
 | Made to Love | `1/16` | 16 | 112 | 124 | 0.0 | six-machine full-length upbeat Motown: DRUMS `MOTOWN DRUMS` on the `Acoustic` kit with shaker, JUNIOR `MOTOWN BASS` on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` over an A-major cycle; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving A outro; driving boogie bass, bright piano/clavinet, horn stabs and string swells over the 112-bar timeline |
+| Xote da Lua | `1/16` | 16 | 80 | 92 | 0.30 | seven-machine full-length acoustic forró: DRUMS `FORRO TRIO` on the new `Forro` kit (zabumba, bacalhau, triangle, pandeiro, ganzá), `BAIXO`, `VIOLAO`, `VIOLINO` on `SOLO VIOLIN`, `SANFONA`, `CORO` and `CAVAQUINHO` over Bm–G–D–A, D–Bm–G–A, E–C#m–A–B7 and back to D; half-time even-step intro with guitar/violin/choir, drums and bass entering for the swung xote 1-2-3-pause/3+3+2 groove, the bar-39 breque, half-time E-major bridge, straight-16th baião and final xote return to D; every bar audible and no bar at the limiter ceiling |
 
 The triplet and thirty-second rows are the ones that show what a grid is for: twelve keys that are a bar of threes,
 thirty-two that are a bar twice as finely divided. A bar is a bar at every one of them, so those demos keep time with the
-fourteen above.
+fifteen above.
 
-**One arranged WAV per song.** `cargo run --release -p acid-app --example earcheck-demos` writes sixteen files under
+**One arranged WAV per song.** `cargo run --release -p acid-app --example earcheck-demos` writes seventeen files under
 `rust/earcheck/demos/` — one `<demo>-song.wav` for each demo, 16-bit mono PCM at 48 kHz, each the song's whole timeline at its
 own tempo (from Canon in D's 64 bars at 72 BPM to Feeling Love's, Bookem's and Fast Acid's 160 bars) — and prints each take's
 peak, RMS and brightness with every bar's RMS and peak. The files are git-ignored; delete them whenever you like.
@@ -176,6 +189,7 @@ peak, RMS and brightness with every bar's RMS and peak. The files are git-ignore
 | `bristol-rain-song.wav` | Bristol Rain's five-device arranged rack, timeline and automation through the mixer | the dusty chopped `boom-bap-86` drums, dark sub bass, detuned keys, choir beds and eerie flute lead in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
 | `velvet-soul-song.wav` | Velvet Soul's six-device arranged rack, timeline and automation through the mixer | the laid-back `Acoustic` kit, warm bass, electric-piano chords, strings, clavinet and horn answers in Eb major; intro, verses, choruses, breakdown, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
 | `made-to-love-song.wav` | Made to Love's six-device arranged rack, timeline and automation through the mixer | the tight `Acoustic` kit with tambourine/shaker, driving `PUNCH BASS` boogie, bright piano comping/hook, clavinet, horn stabs and string swells in A major; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `xote-da-lua-song.wav` | Xote da Lua's seven-device arranged rack, timeline and automation through the mixer | the warm half-time guitar/violin/choir intro, drums and acoustic bass entering at bar 8, the swung xote 1-2-3-pause/3+3+2 zabumba groove, the bar-39 breque, the half-time E-major bridge, the straight-16th baião lift and the final swung xote returning to D; every bar audible, all seven machines present and no bar at the limiter ceiling |
 
 All these takes come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too: every bar of every
 song's arrangement must be audible (`demo_render::AUDIBLE_RMS`) and every sample finite and strictly below the master limiter

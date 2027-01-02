@@ -8,7 +8,7 @@ switching songs are different moves: the first is how you play a set from one pa
 everything at once.
 
 Each demo song arrives with **sixteen one-bar patterns per device in `A1` to `B8`**. The seven original songs keep
-their original line and fill as `A1`–`A8` and add `B1`–`B8`; the nine newer songs fill all sixteen. `B9` onward are
+their original line and fill as `A1`–`A8` and add `B1`–`B8`; the ten newer songs fill all sixteen. `B9` onward are
 empty and waiting.
 
 ## Moving between patterns

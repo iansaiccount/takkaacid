@@ -8,7 +8,7 @@ patches and banks, as a file of its own.
 ## One list you can search
 
 Every row carries its kind in its own column — `SONG`, `BANK`, `RACK`, `DEMO` — so a row says what it is before you click it. The
-kinds always come in that order: your songs, then the pattern banks, then the racks, then the sixteen demos.
+kinds always come in that order: your songs, then the pattern banks, then the racks, then the seventeen demos.
 
 A **search field** sits under the title, above the chips. Type into it and the list narrows to the rows whose name contains what
 you typed, whatever the case; clear it and everything comes back. It reads names only — no guessing, no ranking — so what it
@@ -84,10 +84,10 @@ rack into the session, replacing **every** machine in it and its performance map
 are, because a rack file carries no transport and no song. If what is on screen has unsaved changes, the first click only arms
 the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
-**A `DEMO` row** is one of the sixteen that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
+**A `DEMO` row** is one of the seventeen that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
 **Acid Jazz** (on the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
-**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**.
-They are read-only — there is no way to overwrite one. **All sixteen are full-rack arranged songs**: each has several devices,
+**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**, **Made to Love** and **Xote da Lua**.
+They are read-only — there is no way to overwrite one. **All seventeen are full-rack arranged songs**: each has several devices,
 sixteen one-bar patterns per device, effects and mix, a full-length timeline, automation and clip envelopes, and the first seven
 keep their original line and fill as their first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's
 `A1`–`A8` ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)).
@@ -184,10 +184,25 @@ CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — each w
 mix, and a 112-bar full-length timeline — intro, verse, pre-chorus, choruses, horn break, build, final chorus and a
 resolving outro, about three minutes thirty-seven seconds in A major — with automation and clip envelopes. Its bass plays
 the `PUNCH BASS` patch as a driving four-to-the-bar root–fifth–octave boogie.
+**Xote da Lua** is a tenth full-rack arranged song: an 80-bar original acoustic forró pé-de-serra song at 92 BPM (about
+three minutes twenty-nine seconds), with a B minor half-time intro, a D major xote, an E major half-time bridge that lifts
+into baião, and a D major final xote resolving on D. Its seven devices are DRUMS `FORRO TRIO` on the new `Forro` kit
+(zabumba mallet, bacalhau, triangle, pandeiro and ganzá), the acoustic bass `BAIXO` (`BAIXO`), nylon guitar `VIOLAO`
+(`VIOLAO`), solo violin `VIOLINO` (`SOLO VIOLIN`), dry-tuned accordion `SANFONA` (`SANFONA`), wordless choir `CORO`
+(`CORO`) and cavaquinho `CAVAQUINHO` (`CAVAQUINHO`), each with sixteen one-bar patterns on the `1/16` grid. The intro is a
+half-time feel written on the `1/16` grid with every strike and note on the even steps — nylon guitar arpeggios, the
+violin's eight-bar melody and wordless choir, with no drums, bass or accordion — and the drums and bass enter at bar 8 for
+the swung xote (`Swing` automation around 0.32), whose zabumba keeps the forró 1-2-3-pause / 3+3+2 groove and the triangle
+a sixteenth stream. Its 80-bar full-length timeline runs 8-bar half-time intro, 16-bar xote verse, 8-bar xote chorus with
+choir, 8-bar interlude and breque (bar 39 a two-beat stop), 8-bar half-time bridge in E major a tone up, 24-bar baião on
+straight sixteenths (`Swing` around 0.03) with sanfona melody and violin answers, and an 8-bar final swung xote returning
+to D. The rack carries reverb and synced 1/8 delay sends and a warm EQ; each strip has a compressor or chorus insert with
+sends, and automation sweeps the master, reverb SIZE/DAMP, delay FDBK/tone, EQ bands, per-device `Swing`, pan, sends and
+effect knobs, with one clip envelope per device.
 
 Every demo row loads its whole rack, effects, patterns, timeline, automation and clip envelopes as an unsaved **new** song:
 named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet written" —
-and selects the `SONG` source. There is one demo path only: pick any of the sixteen on any face, including a drum machine
+and selects the `SONG` source. There is one demo path only: pick any of the seventeen on any face, including a drum machine
 and a `PolySampler`, and press `PLAY` to hear the full arrangement. Loading over unsaved changes takes the same two-click
 replace guard as any other row.
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
