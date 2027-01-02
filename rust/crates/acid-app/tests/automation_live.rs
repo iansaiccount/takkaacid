@@ -1348,8 +1348,11 @@ fn track_key_is_a_no_op_with_fewer_than_two_owners() {
 }
 
 #[test]
-fn track_key_picks_the_first_owner_when_the_current_one_is_not_in_the_list() {
+fn track_key_falls_back_to_the_first_owner_defensively() {
     use acid_app::knobs::Knob;
+    // Defensive only: the TRACK key is painted only while the current owner has lanes, and `mirror` resolves a missing
+    // selected device to the first lane, so the UI cannot reach a current owner that is absent from the list. The
+    // handler still picks the first owner rather than panicking if it ever does.
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.add(DeviceKind::Acid).expect("room for two devices");
     let mut arrangement = acid_app::arrangement::Arrangement::default();

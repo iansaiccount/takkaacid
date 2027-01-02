@@ -1693,7 +1693,8 @@ pub fn draw(
                 // The name chip selects the track without moving the bar; the bar area also sets the bar.
                 let over_chip = pos.x < run_left(area, s);
                 let view = panel_view_mut(state);
-                view.show_owner(Some(lane.device));
+                view.select_device(lane.device);
+                view.selected_placement = None;
                 if !over_chip {
                     view.selected_bar = bar_at(area, s, pos.x, scroll);
                 }
@@ -1919,7 +1920,10 @@ pub fn draw(
         Sense::click(),
     );
     if rack_row_resp.clicked() {
-        panel_view_mut(state).show_owner(None);
+        let v = panel_view_mut(state);
+        v.selected_rack = true;
+        v.selected_lane = 0;
+        v.selected_point = None;
     }
     painter.text(
         Pos2::new(rack_row.left() + 6.0 * s, rack_row.center().y),
@@ -1943,7 +1947,10 @@ pub fn draw(
         p,
     ) {
         state.record.rack_auto = !state.record.rack_auto;
-        panel_view_mut(state).show_owner(None);
+        let v = panel_view_mut(state);
+        v.selected_rack = true;
+        v.selected_lane = 0;
+        v.selected_point = None;
     }
     let owner = if panel_view(state).selected_rack {
         None

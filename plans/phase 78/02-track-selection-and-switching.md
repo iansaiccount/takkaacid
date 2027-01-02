@@ -205,11 +205,12 @@ pub enum Control { /* existing ... */ TimelineTrack }
     `selected_placement`, resets `selected_lane`/`selected_point`/`lane_scroll`/`lane_scroll_accum` and the
     clip-envelope `env_lane`/`env_point`/`env_scroll`/`env_scroll_accum` (plus the private scroll-seen twins); on
     the same device preserves placement and lane selection.
-  - The lane interaction in `timeline::draw` now covers the full lane row (`rect`) and guards against
+  - The lane interaction in `timeline::draw` covers the full lane row (`rect`) and guards against
     `lane_note_cell`/`lane_auto_cell`: a click left of `run_left` is a name-chip click (selects the track, clears
     placement, leaves `selected_bar`), a click in the bar area also sets `selected_bar`, both call `select_device`
-    plus `strip.selected`/`device_request = Select(lane_index)`. Arm cells and clips keep their own later
-    interactions (and arm clicks do not select the lane).
+    and then clear `selected_placement` plus `strip.selected`/`device_request = Select(lane_index)`. A same-device
+    click keeps lane selection/point/scroll; a new-device click resets lane and envelope fields via `select_device`.
+    Arm cells and clips keep their own later interactions (and arm clicks do not select the lane).
   - `main.rs` gained `sync_timeline_device(panel, number)` (calls `select_device` only while `panel.timeline` is
     open) and `switched_device` calls it with `self.rack.device().number` after the focus update; `timeline::mirror`'s
     invalid-device clamp is untouched. `show_owner` left for Task 2.
@@ -233,9 +234,11 @@ pub enum Control { /* existing ... */ TimelineTrack }
     (current owner not in the list picks the first; fewer than two owners is a no-op), applies `show_owner`, and for
     device owners also sets `strip.selected` and `device_request = Some(Request::Select(lane_index))`; RACK emits no
     request.
-  - Consistency: the Task 1 lane-click path and the RACK row / RACK `AUTO` header clicks now call `show_owner`
-    (clearing placement and resetting lane selection/scroll on those owner changes); clip clicks and `select_device`
-    keep their existing placement rules.
+  - Consistency: the Task 1 lane-click path calls `select_device` then clears `selected_placement` (as the review
+    fix restored), so same-device bar clicks keep lane selection/scroll; the RACK row and RACK `AUTO` header clicks
+    keep their baseline reset (`selected_rack = true`, `selected_lane = 0`, `selected_point = None`) without touching
+    `selected_placement` or `lane_scroll`. `show_owner` is used by the `TRACK` cycle only; clip clicks and
+    `select_device` keep their existing placement rules.
   - Tests in `tests/automation_live.rs`: `automation_owners_lists_only_tracks_with_lanes_in_rack_order`,
     `show_owner_resets_lane_selection_and_keeps_unrelated_state`,
     `track_key_cycles_owners_with_wrap_and_keeps_bar_scroll_and_max`,
@@ -273,7 +276,36 @@ pub enum Control { /* existing ... */ TimelineTrack }
     page 30) inspected; it shows the lane grid with no automation strip open, so the new `TRACK` key is not in it
     and the lane/top-strip selection changes are interaction-only. No picture visibly contradicts the new
     behaviour and none was retaken; no player approval is needed for a retake.
-  - Gates: `./docs/guide/check.sh` green (`guide: ok`). No code changed, so the cargo gates were not run per the
-    task brief ("no cargo gates are required unless you touch code"). No app or Xvfb launched.
-- [ ] Task 4 — branch review and PR update.
-- [ ] Task 4 — branch review and PR update.
+  - Gates: `./docs/guide/check.sh` green (`guide: ok`). No code changed in this task, so the cargo gates were not
+    run then; after the branch-review fixes the three cargo gates were run and are green (see the Task 4 note
+    below). No app or Xvfb launched.
+- [ ] Task 4 — branch review and PR update. Branch-review findings applied and committed; PR push/update remains.
+  - **Finding 1 (lane-click regression):** lane clicks now call `select_device` then set `selected_placement =
+    None`; same-device bar clicks preserve `selected_lane`/`selected_point`/`lane_scroll` (and envelope state) while
+    clearing placement, and new-device clicks reset lane and envelope selection/scroll via `select_device`. RACK row
+    and RACK `AUTO` clicks restored to baseline (`selected_rack = true`, `selected_lane = 0`, `selected_point =
+    None`, leaving `selected_placement` and `lane_scroll` alone). Added `timeline_live` tests:
+    `clicking_a_lane_bar_area_on_the_same_device_keeps_lane_selection_and_clears_placement`,
+    `clicking_a_lane_on_a_new_device_resets_the_envelope_selection_and_scroll`, and
+    `rack_row_and_rack_auto_clicks_keep_the_clip_placement_and_lane_scroll`.
+  - **Finding 2 (`switched_device` wiring not covered main-level):** deferred — no seam without constructing the
+    full `TakkaApp` (which needs an audio device/window); `sync_timeline_device` is unit-tested and the call in
+    `switched_device` is one line. Recorded here as a deferred integration test.
+  - **Finding 3 (MIDI focus on the already-selected device):** `apply_performance_requests` now calls
+    `sync_timeline_device(panel, rack.device().number)` for a valid `device_slot` naming the current device (no
+    switch, so draft-edit cancelling semantics are unchanged); an actual switch still flows through
+    `switched_device`. Added main test `midi_focus_on_the_current_device_clears_rack_without_reporting_a_switch`
+    (also checks an out-of-range slot leaves RACK alone).
+  - **Finding 4 (unreachable owner test):** renamed/commented the test as
+    `track_key_falls_back_to_the_first_owner_defensively`, noting the fallback is defensive-only: `TRACK` is
+    intentionally absent when the current owner has no automation lanes because `auto_editor_open` is false so the
+    strip (and header) is not drawn; switching then is by a lane row or the top strip, and in `MAX` the lanes are
+    visible because the strip is closed.
+  - **Finding 5:** this Progress section refreshed (Task 1 lane-click wording, Task 2 consistency wording, Task 3
+    gate note, duplicate Task 4 line removed).
+  - **Open risk `ConfirmRemove`:** handled — after a successful `rack.remove` in `apply_device_request`,
+    `sync_timeline_device` follows `rack.device().number` so an implicit selection shift updates the timeline. No
+    direct `TakkaApp` integration test (same construction limit as Finding 2); the helper is unit-tested.
+  - Gates after review fixes: `cargo nextest run --workspace` (3621 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` — all green. Guide unchanged; no
+    app or Xvfb launched.

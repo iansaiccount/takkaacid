@@ -286,10 +286,15 @@ fn apply_performance_requests(
     }
     if let Some(slot) = requests.device_slot
         && slot < rack.devices().len()
-        && rack.selected() != slot
     {
-        rack.select(slot);
-        switched = true;
+        if rack.selected() != slot {
+            rack.select(slot);
+            switched = true;
+        } else {
+            // Focusing the device already on the panel still leaves RACK in an open timeline; there is no switch for
+            // `switched_device` to announce, so the timeline follow happens here.
+            sync_timeline_device(panel, rack.device().number);
+        }
     }
     if requests.record {
         panel.transport_request = Some(panel_ui::transport::Request::Record);
@@ -3552,8 +3557,10 @@ impl TakkaApp {
                         self.panel.close_device_card();
                         // Removing a device at or before the selection silently puts another machine on the panel, and that is a
                         // change of selection that never goes through `Request::Select` — so `bank_file`, which is about one
-                        // device's bank, is cleared here too.
+                        // device's bank, is cleared here too, and the timeline follows the new selection.
                         self.panel.songs.bank_file = None;
+                        let number = self.rack.device().number;
+                        sync_timeline_device(&mut self.panel, number);
                     }
                     Err(device::RemoveError::LastDevice) => {
                         self.notice("the last device cannot go".to_string())
@@ -4309,6 +4316,57 @@ mod tests {
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
     }
+    /// A MIDI focus on the device already on the panel does not report a switch, but it still clears `RACK` in an open
+    /// timeline face; an invalid slot leaves the face alone.
+    #[test]
+    fn midi_focus_on_the_current_device_clears_rack_without_reporting_a_switch() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::Requests;
+        use acid_app::persist::SavedState;
+        use acid_app::ui::PanelState;
+
+        let mut rack = Rack::from_saved(&SavedState::default());
+        rack.add(DeviceKind::Acid).expect("room for two devices");
+        let number = rack.device().number;
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(number);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((number, 0));
+        panel.timeline_view.selected_lane = 1;
+        panel.timeline_view.selected_point = Some(0);
+        panel.timeline_view.lane_scroll = 1;
+
+        let focused = Requests {
+            device_slot: Some(rack.selected()),
+            ..Default::default()
+        };
+        assert!(!apply_performance_requests(&mut rack, &mut panel, focused));
+        assert!(!panel.timeline_view.selected_rack, "focus clears RACK");
+        assert_eq!(panel.timeline_view.selected_device, Some(number));
+        assert_eq!(
+            panel.timeline_view.selected_placement,
+            Some((number, 0)),
+            "the same device keeps its clip placement"
+        );
+        assert_eq!(panel.timeline_view.selected_lane, 1);
+        assert_eq!(panel.timeline_view.selected_point, Some(0));
+        assert_eq!(panel.timeline_view.lane_scroll, 1);
+
+        panel.timeline_view.selected_rack = true;
+        let invalid = Requests {
+            device_slot: Some(99),
+            ..Default::default()
+        };
+        assert!(!apply_performance_requests(&mut rack, &mut panel, invalid));
+        assert!(
+            panel.timeline_view.selected_rack,
+            "an out-of-range slot does nothing"
+        );
+    }
+
     /// `sync_timeline_device` follows the selected device into an open timeline face, clearing RACK and the clip
     /// placement only when the device changes, and leaves a closed face untouched.
     #[test]
