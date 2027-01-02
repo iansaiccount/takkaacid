@@ -1,5 +1,5 @@
-//! The fifteen factory kits that ship, compiled into the binary: `606`, `707`, `727`, `808`, `909`, `Acoustic`,
-//! `African`, `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox`.
+//! The sixteen factory kits that ship, compiled into the binary: `606`, `707`, `727`, `808`, `909`, `Acoustic`,
+//! `African`, `Bahia`, `Darbuka`, `Forro`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox`.
 //!
 //! A kit is a folder on disk for the player's own (see [`crate::persist`]); the factory kits are different in one way —
 //! they are `include_bytes!`'d, so they cannot be edited, they cannot go missing, and a player who edits one is making a
@@ -8,10 +8,10 @@
 //! ask, and there is no second list of them anywhere.
 //!
 //! The fetched samples are CC0 — `kits/CREDITS.md` records every file's source and licence, `kits/refresh.py` is the
-//! script that fetched them from the same table that generated that page, and `Oddity` is original synthesis rendered by
-//! [`crate::oddity_kit`].
+//! script that fetched them from the same table that generated that page, and `Oddity` and `Forro` are original synthesis
+//! rendered by [`crate::oddity_kit`] and [`crate::forro_kit`].
 //!
-//! [`factory_kits`] decodes all fifteen kits' 240 WAVs, so it is not something to call per frame: it caches its answer
+//! [`factory_kits`] decodes all sixteen kits' 256 WAVs, so it is not something to call per frame: it caches its answer
 //! per rate.
 //! Decoding is UI-thread work, once, when the app learns what rate its device runs at — and again if that rate ever changes,
 //! which is why the rate is a parameter and never a constant.
@@ -59,13 +59,13 @@ struct FactoryKit {
     voices: [FactoryVoice; Drum::ALL.len()],
 }
 
-/// The fifteen factory kits, in lexicographic name order — the order a browser lists them.
+/// The sixteen factory kits, in lexicographic name order — the order a browser lists them.
 ///
 /// **The numbers are the first guess of a listening pass nobody has run.** They are set by intent — `808` long and dark,
 /// `909` short and bright, `acoustic` as recorded, the world and electronic kits per their machines, and `Vox` open for
 /// its long phrases — and the files themselves are what make each kit what it is. An ear with the drum machine in front
 /// of it is what turns these into a sound; see `EAR_TESTING.md`.
-const FACTORY: [FactoryKit; 15] = [
+const FACTORY: [FactoryKit; 16] = [
     FactoryKit {
         name: "606",
         voices: [
@@ -307,6 +307,33 @@ const FACTORY: [FactoryKit; 15] = [
             shaped(include_bytes!("../kits/darbuka/HCO.wav"), 1.0, 360.0, 0.9),
             shaped(include_bytes!("../kits/darbuka/CLV.wav"), 2.0, 120.0, 1.0),
             shaped(include_bytes!("../kits/darbuka/SHK.wav"), 0.0, 160.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Forro",
+        voices: [
+            shaped(include_bytes!("../kits/forro/KICK.wav"), 0.0, 520.0, 0.85),
+            shaped(include_bytes!("../kits/forro/SNR.wav"), 0.0, 220.0, 1.0),
+            shaped(include_bytes!("../kits/forro/RIM.wav"), 0.0, 90.0, 1.0),
+            shaped(include_bytes!("../kits/forro/CLAP.wav"), 0.0, 240.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/forro/CHH.wav"), 0.0, 100.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/forro/OHH.wav"), 0.0, 420.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/forro/LOT.wav"), -2.0, 320.0, 0.85),
+            shaped(include_bytes!("../kits/forro/MID.wav"), 0.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/forro/HTOM.wav"), 2.0, 260.0, 1.0),
+            shaped(include_bytes!("../kits/forro/CRS.wav"), 0.0, 600.0, 1.0),
+            shaped(include_bytes!("../kits/forro/RDE.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/forro/CWB.wav"), 0.0, 340.0, 1.0),
+            shaped(include_bytes!("../kits/forro/LCO.wav"), -1.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/forro/HCO.wav"), 1.0, 180.0, 1.0),
+            shaped(include_bytes!("../kits/forro/CLV.wav"), 0.0, 140.0, 1.0),
+            shaped(include_bytes!("../kits/forro/SHK.wav"), 1.0, 160.0, 1.0),
         ],
     },
     FactoryKit {

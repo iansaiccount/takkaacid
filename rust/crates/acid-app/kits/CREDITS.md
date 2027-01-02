@@ -1,6 +1,6 @@
 # The factory kits' and sampler pool's samples
 
-Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right, so nothing goes in this folder that does not say CC0 in its own source's words. The `oddity` kit is the exception: it is original synthesis written in this repository, not a recording from any collection.
+Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right, so nothing goes in this folder that does not say CC0 in its own source's words. The `oddity` and `forro` kits are the exception: they are original synthesis written in this repository, not recordings from any collection.
 
 `refresh.py` beside this page fetched every recording, shaped it, and generated this page from the same table — so a credit and the bytes beside it cannot disagree.
 
@@ -431,6 +431,29 @@ A self-authored original synthesis kit: sixteen voices synthesised deterministic
 | `oddity/HCO.wav` | HCO | self-authored original synthesis synthesised by rust/crates/acid-app/src/oddity_kit.rs and written by rust/crates/acid-app/examples/oddity_kit.rs |
 | `oddity/CLV.wav` | CLV | self-authored original synthesis synthesised by rust/crates/acid-app/src/oddity_kit.rs and written by rust/crates/acid-app/examples/oddity_kit.rs |
 | `oddity/SHK.wav` | SHK | self-authored original synthesis synthesised by rust/crates/acid-app/src/oddity_kit.rs and written by rust/crates/acid-app/examples/oddity_kit.rs |
+
+## `forro`
+
+A self-authored original forró percussion kit: sixteen voices synthesised deterministically by `rust/crates/acid-app/src/forro_kit.rs` from our own Rust oscillators, filters, envelopes and fixed-seed noise (zabumba mallet, bacalhau, triangle, agogô, pandeiro, palmas, woodblock, ganzá and zabumba rim) and written to WAV by `rust/crates/acid-app/examples/forro_samples.rs`. No external recording is used and no third-party sample or licence applies.
+
+| file | voice | provenance |
+| --- | --- | --- |
+| `forro/KICK.wav` | KICK | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/SNR.wav` | SNR | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/RIM.wav` | RIM | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CLAP.wav` | CLAP | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CHH.wav` | CHH | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/OHH.wav` | OHH | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/LOT.wav` | LOT | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/MID.wav` | MID | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/HTOM.wav` | HTOM | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CRS.wav` | CRS | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/RDE.wav` | RDE | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CWB.wav` | CWB | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/LCO.wav` | LCO | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/HCO.wav` | HCO | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CLV.wav` | CLV | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/SHK.wav` | SHK | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
 
 ## The sampler's pool
 

@@ -729,8 +729,8 @@ fn factory_kits_are_the_factory_catalogue_of_sixteen_audible_voices() {
     );
     assert_eq!(
         kits.len(),
-        15,
-        "the approved factory catalogue ships fifteen kits"
+        16,
+        "the approved factory catalogue ships sixteen kits"
     );
     let mut sorted = names.clone();
     sorted.sort();
@@ -1141,7 +1141,8 @@ fn factory_kits_ship_the_hats_in_group_one() {
 
 #[test]
 fn the_native_oddity_wavs_match_the_generator() {
-    // `Oddity` is the one kit whose WAVs are produced in this repository rather than fetched by `refresh.py`: the
+    // `Oddity` is one of the self-authored kits whose WAVs are produced in this repository rather than fetched by
+    // `refresh.py`: the
     // committed files must be exactly what `oddity_kit::voices` renders, within 2 LSB (`2.0 / 32768.0`) for the
     // 16-bit encode/decode rounding; that tolerance has not been measured on another architecture.
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
