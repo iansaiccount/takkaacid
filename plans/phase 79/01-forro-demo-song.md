@@ -526,5 +526,5 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`;
     `python3 -m py_compile rust/crates/acid-app/kits/refresh.py` clean.
   - Files changed: `rust/crates/acid-app/kits/refresh.py`, `rust/crates/acid-app/kits/CREDITS.md`,
-    `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md`, `docs/guide/check.sh`, this plan. Commit: see
-    `git log` (Task 5b commit on `forro-demo-song`).
+    `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md`, `docs/guide/check.sh`, this plan. Commit: `a8346009`
+    (`fix(forro): generate Forro credits and correct baião wording` on `forro-demo-song`).
