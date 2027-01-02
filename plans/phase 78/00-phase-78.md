@@ -8,4 +8,6 @@ curve editor. The guide explains the takeover and separates `KEY LOCK`/`AUTO LOC
 The approved design is in
 [`docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md`](../../docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md).
 
-Take [`01-automation-recording-and-lanes.md`](01-automation-recording-and-lanes.md) next.
+Take [`01-automation-recording-and-lanes.md`](01-automation-recording-and-lanes.md) next; its follow-up —
+whole-lane/device-chip and top-strip selection plus the `TRACK` owner cycle — is in
+[`02-track-selection-and-switching.md`](02-track-selection-and-switching.md).

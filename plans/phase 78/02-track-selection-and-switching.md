@@ -1,0 +1,204 @@
+# Track selection and switching Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this plan's `## Progress` at the
+> end of every task.
+
+**Goal:** Make track selection in the timeline reliable — clicking anywhere on a lane row (including its device name
+chip), or picking a device in the top strip, selects that track — and add a `TRACK` key to the automation strip
+header that cycles through every track with automation and the `RACK` row, in both normal and `MAX` view.
+
+**Architecture:** `timeline::View` gains a single `select_device(number)` rule used by lane clicks, the top-strip
+selection drain in `main`, and a new `show_owner`/owner-cycling rule; the lane row interaction covers the name chip
+and bar area while excluding the record-arm cells; the automation strip header gains an `auto_track_cell` key with
+`tips::Control::TimelineTrack`. Owners are derived from the arrangement's non-empty automation lanes and the
+`view.lanes` rack order, never a hand-kept list.
+
+**Tech Stack:** Rust workspace (`acid-core`, `acid-app`), egui/eframe live panel tests, mdBook guide.
+
+**Spec:** follow-up to
+[`docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md`](../../docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md);
+this plan records the follow-up decisions.
+
+## Global Constraints
+
+- **Whole-lane selection:** clicking the device name chip (left of the arm icons) or the lane's bar area selects that
+  device: `selected_device = Some(number)`, `selected_rack = false`, `selected_placement = None`, `strip.selected =
+  lane_index`, `device_request = Some(Request::Select(lane_index))`. A name-chip click leaves `selected_bar` alone; a
+  bar-area click still sets the bar. The note/auto arm cells remain arm toggles and do not select the lane; clip
+  clicks keep selecting their placement and bar. While `auto_max` is true the lanes stay covered and skipped.
+- **Top-strip selection follows:** whenever the selected device changes through `main` (`switched_device`, including
+  `Request::Select` from a strip cell, keyboard/MIDI selection, add/duplicate), and the timeline face is open, the
+  timeline's `selected_device` follows that device's number, `selected_rack` clears, and a changed device clears
+  `selected_placement`; selecting the already-selected device from the header while on the `RACK` row clears
+  `selected_rack` without losing the current clip placement. `View::select_device(number)` is the one rule; the
+  `timeline::mirror` clamp still handles a removed device.
+- **`TRACK` selector:** the song automation panel header gets one `TRACK` key (label exactly `TRACK`, no shortcut,
+  not learnable, tip `AUTOMATION TRACK`) left of `MAX`, present in normal and `MAX` view, in the song automation
+  panel only (not the clip-envelope header). It cycles the editor owner through the ordered owners that actually have
+  automation: each rack device with at least one lane, in rack order, then `RACK` (`None`) when
+  `arrangement.rack_automation` is non-empty; tracks with no lanes are skipped. With fewer than two owners a click is
+  a no-op. Cycling changes the owner with one rule: a device owner sets `selected_rack = false`, `selected_device =
+  Some(number)`, clears `selected_placement`, `selected_point`, resets `selected_lane`/`lane_scroll` and its
+  accumulator, sets `strip.selected` to its lane index and emits `device_request = Some(Request::Select(lane_index))`
+  so the face and top strip follow; `RACK` sets `selected_rack = true` and resets lane selection/scroll without
+  changing the selected device or emitting a Select. Switching owner never changes `selected_bar` or `scroll_bar`,
+  and `auto_max` stays as it is.
+- **No `_` arm** on catalogue enums; the owner list and the cycle selection are derived from the arrangement and
+  `view.lanes`, not a second table. No new fonts/glyphs; no new save-format, audio-path, MIDI-learn or shortcut
+  change.
+- **Fit:** `TRACK`, `MAX`, `DEL PT`, `CURVE`, lane rows and labels stay inside the header/panel with no overlap at
+  0.65x, 1x and 1.6x; the existing scroll/MAX/lane-list tests stay green.
+- **Gates after every code task:** `cd rust && cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; guide task also runs
+  `./docs/guide/check.sh`. Kill any app/Xvfb by exact PID; `pgrep -x takka-acid` must print nothing before reporting
+  complete (leave any pre-existing player-owned release instance untouched). One cargo writer at a time.
+- **Screenshots:** do not retake any guide picture without the player's approval; record the answer in `## Progress`.
+- **Branch:** extend `phase-78-automation-recording-and-lanes` (PR #127) from its current tip; every task commits
+  there and the existing PR is updated.
+
+## Review Focus
+
+- **Lane row click:** clicking the device name chip selects that track (device mirror, strip selection, `Select`
+  request, `selected_rack` false, `selected_bar` unchanged); clicking the bar area still sets the bar; clicking the
+  note/auto arm cells still toggles only the arm; clicking a clip keeps its placement and bar; nothing is clickable
+  behind the maximised strip.
+- **Top-strip sync:** selecting a device through `main` while the timeline is open moves the timeline's
+  `selected_device`, clears `RACK`, clears `selected_placement` only when the device changes, and selecting the
+  current device while `RACK` is selected returns to that device's lanes; clicking a clip in the timeline is not
+  clobbered by the following `Select` drain.
+- **`TRACK` cycle:** owners include only devices with at least one automation lane plus `RACK` when it has lanes, in
+  rack order with wrap; tracks without lanes are skipped; one owner no-ops; the key works while `MAX` is lit and
+  keeps `MAX`; cycling to a device emits `Select` and selects its track, cycling to `RACK` sets `selected_rack` and
+  leaves the device selection; lane selection/scroll resets on an owner change and `selected_bar`/`scroll_bar` stay;
+  the clip-envelope header is unchanged.
+- **Fit and regressions:** header keys do not overlap at 0.65x/1x/1.6x, row labels still fit, and all existing
+  scroll/MAX/automation tests stay green.
+
+---
+
+## Files and Interfaces
+
+- Modify `rust/crates/acid-app/src/ui/timeline.rs`:
+  - Lane interaction covers the name chip and bar area (excluding `lane_note_cell`/`lane_auto_cell`), keeping clip
+    and arm interactions intact.
+  - `impl View`: `pub fn select_device(&mut self, number: usize)` and `pub fn show_owner(&mut self, owner:
+    Option<usize>)` (or equivalent single rule) so lane/header/`TRACK` selection share one owner-change path;
+    `select_device` clears `selected_rack`, resets lane selection/scroll and clears `selected_placement` when the
+    device changes while preserving placement for the same device.
+  - `pub fn automation_owners(lanes: &[LaneMirror], arrangement: &Arrangement) -> Vec<Option<usize>>` (or an
+    internal equivalent) returning devices with non-empty `track.automation` in lane order plus `None` when
+    `rack_automation` is non-empty.
+  - `pub fn auto_track_cell(area: Rect, s: f32, max: bool) -> Rect` placed left of `auto_max_cell` with the same
+    key gap; paint and interact the `TRACK` key in the song automation header only, cycling owners on click.
+- Modify `rust/crates/acid-app/src/ui/tips.rs` — add `Control::TimelineTrack` (`AUTOMATION TRACK`, no shortcut).
+- Modify `rust/crates/acid-app/src/main.rs` — a small helper (e.g. `sync_timeline_device(panel: &mut PanelState,
+  number: usize)`) that calls `timeline_view.select_device(number)` when `panel.timeline` is open, called from
+  `switched_device`; add a unit test for the helper.
+- Modify `rust/crates/acid-app/tests/timeline_live.rs` — name-chip click selects the lane with the right fields;
+  arm clicks do not select; bar-area/clip click tests still pass; `View::select_device` same/different device and
+  RACK-clearing cases.
+- Modify `rust/crates/acid-app/tests/automation_live.rs` — owner list excludes empty tracks and includes `RACK`;
+  `TRACK` cycles device → device → RACK → device, emits `Select`, resets lane/scroll, preserves bar and `MAX`;
+  one owner no-ops; header/list/row fit at 0.65x/1x/1.6x with `TRACK`; existing scroll/MAX tests stay green.
+- Modify `docs/guide/src/30-song-and-timeline.md`, `docs/guide/src/20-reference.md`, `docs/guide/check.sh` — document
+  whole-lane/device-chip selection, top-strip sync, and the `TRACK` cycle (normal and `MAX`); pin the facts and
+  guard retired wording; picture rows only if retaken with approval.
+
+Interfaces later tasks rely on:
+
+```rust
+// acid-app/src/ui/timeline.rs
+impl View {
+    /// Follow a device selected outside the lane grid: clear RACK and reset the lane selection/scroll when the
+    /// device changes, keeping the clip placement when the device is already the selected track.
+    pub fn select_device(&mut self, number: usize);
+    /// Make `owner` the automation editor's owner (`None` = RACK) with the shared lane/point/scroll reset.
+    pub fn show_owner(&mut self, owner: Option<usize>);
+}
+pub fn automation_owners(
+    lanes: &[LaneMirror],
+    arrangement: &Arrangement,
+) -> Vec<Option<usize>>;
+pub fn auto_track_cell(area: Rect, s: f32, max: bool) -> Rect;
+
+// acid-app/src/ui/tips.rs
+pub enum Control { /* existing ... */ TimelineTrack }
+```
+
+## What is wrong today
+
+- Clicking a lane's device name chip does nothing: the lane selection interaction starts at `run_left` (after the
+  label column), so only the bar area and clip blocks select a track. Clicking the name of a track — the obvious
+  target — leaves the automation strip on the old track.
+- Selecting a device in the top strip changes `rack.selected` and `strip.selected`, but `timeline::mirror` never
+  updates `timeline_view.selected_device` (it only clamps an invalid one). So the timeline lane highlight and the
+  automation strip stay on the old device.
+- The automation strip lists only its current owner's lanes; `MAX` covers the device lanes, so there is no way to
+  switch to another modified track at all while maximised and no owner selector in the strip header.
+
+## The design
+
+- **One device-selection rule:** `View::select_device(number)` sets `selected_device = Some(number)`,
+  `selected_rack = false`, and when the number differs from the previous selected device clears
+  `selected_placement` and resets `selected_lane`/`selected_point`/`lane_scroll`/accumulators; when the number is the
+  same it still clears `selected_rack` but keeps a clip placement. Lane name-chip clicks call it plus
+  `strip.selected`/`device_request`; bar/clip clicks keep their existing writes (they already set those fields);
+  `main::switched_device` calls the helper when the timeline face is open so header/ keyboard/ MIDI device selection
+  follows through.
+- **`TRACK` header selector:** `automation_owners` walks `view.lanes` in rack order and keeps each device whose
+  arrangement track has a non-empty automation list, appending `None` if `rack_automation` is non-empty. `TRACK`
+  sits left of `MAX` in the song automation header (not the clip-envelope header). A click picks the owner after the
+  current owner in this list, wrapping (current owner not in list -> first owner). Owner changes go through
+  `View::show_owner`; device owners additionally set `strip.selected` to the lane index and emit
+  `device_request = Some(Request::Select(lane_index))` so the face and top strip follow; `RACK` clears nothing
+  else. `selected_bar`/`scroll_bar` and `auto_max` are untouched; lane selection and scroll reset. With fewer than
+  two owners the click does nothing.
+
+## The tests that make it safe
+
+| Test | Pins |
+| --- | --- |
+| `timeline_live` name-chip click | Clicking the device name area selects that lane (`selected_device`, `strip.selected`, `device_request Select`, `selected_rack` false, `selected_bar` unchanged); clicking a note/auto arm cell toggles only the arm; bar/clip click tests stay green |
+| `timeline_live` `View::select_device` | Following a new device clears RACK and placement, resets lane/scroll; following the same device clears RACK but keeps a clip placement; RACK selection is never created by a device select |
+| `main` sync test | `sync_timeline_device` updates the timeline only while `panel.timeline` is open and leaves it untouched when closed |
+| `automation_live` owners list | `automation_owners` returns only devices with lanes in lane order plus `RACK` when rack lanes exist; no lanes yields empty; tracks with empty tracks skipped |
+| `automation_live` `TRACK` cycle | Device → next modified device → RACK → first device with wrap; empty tracks skipped; owner change updates `selected_device`/`selected_rack`, list labels, resets lane/scroll, emits `Select` for devices, does not emit for RACK, leaves `selected_bar`/`scroll_bar`/`auto_max` alone; one owner no-ops; works with `MAX` lit and keeps `MAX` |
+| `automation_live` fit | `TRACK`, `MAX`, `DEL PT`, `CURVE`, rows and labels fit with no overlap at 0.65x/1x/1.6x; clip-envelope header has no `TRACK` key |
+| Guide `./docs/guide/check.sh` | Page 30/20 document name-chip/device selection, top-strip follow-through and `TRACK` (normal and `MAX`); pins green, retired wording guarded, picture rows only with approval |
+
+## Task list
+
+1. **Lane row selection and top-strip follow-through.** Make the device name chip select the lane (arm cells excluded,
+   bar/clip behaviour preserved), add `View::select_device`, call the `main` sync helper from `switched_device`, add
+   the `timeline_live` click/select tests and the `main` helper test. Run the three cargo gates and commit. **Green
+   commit.**
+2. **`TRACK` owner selector in the song automation header.** Add `automation_owners`, `auto_track_cell`,
+   `Control::TimelineTrack`, `View::show_owner`, paint/interact the `TRACK` key left of `MAX` in the song automation
+   header only, cycle owners on click with device `Select` emission, and add the `automation_live` owners/cycle/fit
+   tests. Run the three cargo gates and commit. **Green commit.**
+3. **Guide wording and pinned facts.** Update `docs/guide/src/30-song-and-timeline.md` and
+   `docs/guide/src/20-reference.md` for whole-lane selection, top-strip follow-through and `TRACK`, and update
+   `docs/guide/check.sh` pins/gone guards. Retake a picture only with the player's approval (record it); run
+   `./docs/guide/check.sh` and the three cargo gates and commit. **Green commit.**
+4. **Branch review and PR update.** Dispatch a fresh read-only strong-tier reviewer over the new diff on
+   `phase-78-automation-recording-and-lanes`, apply findings, update `## Progress`, re-run gates, push the branch
+   (PR #127 updates; never push directly to `main`).
+
+## Non-goals
+
+- No stacked all-tracks automation overview (`ALL` mode) this round: the `TRACK` cycle covers switching tracks, and
+  an all-tracks list stays a later option.
+- No `TRACK` selector in the clip-envelope header, no change to the clip-envelope picker/rows.
+- No new automation targets, arrangement/save-format change, audio-path change, learn target, template binding or
+  keyboard shortcut; no change to `KEY LOCK`/`AUTO LOCK`.
+- No screenshot retake without the player's approval.
+
+## Progress
+
+- [ ] Task 1 — lane row selection and top-strip follow-through.
+- [ ] Task 2 — `TRACK` owner selector.
+- [ ] Task 3 — guide wording and pinned facts.
+- [ ] Task 4 — branch review and PR update.
