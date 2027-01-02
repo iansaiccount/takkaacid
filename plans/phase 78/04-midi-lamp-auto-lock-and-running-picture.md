@@ -92,6 +92,6 @@ and `plans/phase 78/03-midi-activity-lamp.md`.
 
 ## Progress
 
-- [ ] Task 1 — AUTO LOCK gate for mapped controller activity.
+- [x] Task 1 — AUTO LOCK gate for mapped controller activity. `midi/performance.rs` `mark_target_devices` now reads `automation_locks.load()`: with a non-empty chain an explicit `Device(n)` marks only when `n` is in the chain, `Focused` still resolves through `for_each_device` to the chain, and rack/global targets still mark nobody; mapping application/routing unchanged. Test added: `an_explicit_device_cc_marks_only_while_it_is_in_the_automation_chain` (empty chain marks both explicit devices; chain `[2]` leaves explicit device 1 dark while its volume still moves; in-chain device 2 marks; rack/global Tempo marks nobody). Existing focused-chain and route keyboard-lock tests stayed green. Gates: `cargo nextest run --workspace` (3639 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. No deviations.
 - [ ] Task 2 — retake `running.png` and update the guide.
 - [ ] Task 3 — branch review and PR update.

@@ -2505,11 +2505,19 @@ fn for_each_device<'a>(
 
 /// Mark every device a matched binding's scope resolves to, without allocating. Rack/global targets have no device scope
 /// and mark nobody; a `Focused` scope fans across the automation chain (or the selected device), an explicit device touches
-/// at most one, and a track effect/EQ scope counts while a global one does not.
+/// at most one and only while it is in the automation chain when the chain is non-empty, and a track effect/EQ scope
+/// counts while a global one does not.
 fn mark_target_devices(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) {
-    if let Some(scope) = target.device_scope(state.effect_focus()) {
-        for_each_device(state, bus, scope, |shared| shared.mark_midi_input());
+    let Some(scope) = target.device_scope(state.effect_focus()) else {
+        return;
+    };
+    if let DeviceScope::Device(number) = scope {
+        let locks = state.automation_locks.load();
+        if !locks.is_empty() && !locks.contains(&number) {
+            return;
+        }
     }
+    for_each_device(state, bus, scope, |shared| shared.mark_midi_input());
 }
 
 /// Resolve a device scope to one state in the published bus: the first state [`resolve_devices`] names, without
@@ -4860,6 +4868,65 @@ mod tests {
         perf.set_automation_locks(vec![bus.numbers[1], bus.numbers[2]]);
         assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
         assert_eq!(activity(&bus), vec![1, 1, 1]);
+    }
+
+    #[test]
+    fn an_explicit_device_cc_marks_only_while_it_is_in_the_automation_chain() {
+        let bus = bus_with(2);
+        let perf = PerformanceState::new();
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                bind_cc(
+                    7,
+                    PerformanceTarget::Volume {
+                        device: DeviceScope::Device(bus.numbers[0]),
+                    },
+                ),
+                bind_cc(
+                    8,
+                    PerformanceTarget::Volume {
+                        device: DeviceScope::Device(bus.numbers[1]),
+                    },
+                ),
+                bind_cc(9, PerformanceTarget::Tempo),
+            ],
+        });
+
+        // No chain: every explicit binding marks its own device.
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 127)));
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 127)));
+        assert_eq!(activity(&bus), vec![2, 2]);
+
+        // With a chain set, an explicit binding outside the chain stays dark but still moves its own device.
+        perf.set_automation_locks(vec![bus.numbers[1]]);
+        assert!(apply(&perf, &bus, "p", cc(0, 7, 64)));
+        assert_eq!(
+            activity(&bus),
+            vec![2, 2],
+            "an explicit out-of-chain device marks nobody"
+        );
+        assert!(
+            (bus.slots[0].volume.get() - cc_value(64)).abs() < 1e-3,
+            "the out-of-chain explicit binding still drives its own device"
+        );
+
+        // An explicit binding inside the chain marks its own device only.
+        assert!(apply(&perf, &bus, "p", cc(0, 8, 127)));
+        assert_eq!(
+            activity(&bus),
+            vec![2, 3],
+            "an explicit in-chain device marks itself only"
+        );
+
+        // A rack/global target carries no device scope and marks nobody even with a chain set.
+        assert!(apply(&perf, &bus, "p", cc(0, 9, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 9, 127)));
+        assert_eq!(activity(&bus), vec![2, 3]);
     }
 
     #[test]
