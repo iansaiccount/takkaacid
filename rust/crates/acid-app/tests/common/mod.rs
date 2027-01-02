@@ -56,7 +56,6 @@ pub fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
         kind,
         number: 1,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

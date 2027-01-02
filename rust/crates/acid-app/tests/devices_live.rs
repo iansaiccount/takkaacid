@@ -1,4 +1,5 @@
-//! The strip: one cell per device, a click to select, a click on MUTE for that device, and `+`.
+//! The strip: one cell per device, a click to select, a click on MUTE for that device, the external MIDI activity
+//! lamp, and `+`.
 
 use acid_app::device::Request;
 use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
@@ -6,8 +7,8 @@ use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, strip_add_rect, strip_cells};
 use acid_app::ui::strip::{
-    StripCell, StripDrag, auto_lock_rect, caret_rect, key_lock_rect, mute_rect, name_rect,
-    solo_rect,
+    StripCell, StripDrag, auto_lock_rect, caret_rect, key_lock_rect, lamp_rect, mute_rect,
+    name_rect, solo_rect,
 };
 use eframe::egui::{Context, Event, FullOutput, Modifiers, PointerButton, Pos2, Rect, vec2};
 
@@ -26,23 +27,24 @@ fn run(
     run_frame(ctx, screen(), panel, shared, events)
 }
 
-fn panel_of(names: &[(&str, bool, bool)]) -> PanelState {
+fn panel_of(names: &[(&str, bool)]) -> PanelState {
     let mut panel = PanelState::default();
     panel.strip.cells = names
         .iter()
         .enumerate()
-        .map(|(index, (name, running, muted))| StripCell {
+        .map(|(index, (name, muted))| StripCell {
             name: (*name).to_string(),
             kind: acid_app::device::DeviceKind::Acid,
             // Numbers are stable for a device's life and are not the cell's position: `panel_of` hands them out in order.
             number: index + 1,
             scheme: acid_app::device::Scheme::Black,
-            running: *running,
             muted: *muted,
             key_locked: false,
             auto_locked: false,
         })
         .collect();
+    // One shared state per cell, in cell order, the way `main` fills `PanelState::states` from the rack.
+    panel.states = names.iter().map(|_| SharedState::new()).collect();
     panel
 }
 
@@ -67,7 +69,7 @@ fn drag(ctx: &Context, panel: &mut PanelState, shared: &SharedState, from: Pos2,
 #[test]
 fn the_add_key_opens_the_picker() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false)]);
     panel.strip.selected = 0;
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
@@ -86,7 +88,7 @@ fn the_add_key_opens_the_picker() {
 #[test]
 fn an_empty_slot_is_painted_and_opens_the_picker() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false)]);
     let ctx = Context::default();
     let cells = strip_cells(layout(screen()).strip);
     let output = run(&ctx, &mut panel, &state, vec![]);
@@ -126,11 +128,11 @@ fn an_empty_slot_is_painted_and_opens_the_picker() {
 fn a_drag_crosses_rows_and_empty_slots_are_not_drop_targets() {
     let state = SharedState::new();
     let mut panel = panel_of(&[
-        ("FIRST", false, false),
-        ("SECOND", false, false),
-        ("THIRD", false, false),
-        ("FOURTH", false, false),
-        ("FIFTH", false, false),
+        ("FIRST", false),
+        ("SECOND", false),
+        ("THIRD", false),
+        ("FOURTH", false),
+        ("FIFTH", false),
     ]);
     let ctx = Context::default();
     let cells = strip_cells(layout(screen()).strip);
@@ -209,7 +211,7 @@ fn a_drag_crosses_rows_and_empty_slots_are_not_drop_targets() {
 #[test]
 fn clicking_the_second_cell_selects_the_second_device() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", false, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
 
@@ -221,7 +223,7 @@ fn clicking_the_second_cell_selects_the_second_device() {
 #[test]
 fn the_mute_key_carries_the_cell_it_was_drawn_for() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, true)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", true)]);
     panel.strip.selected = 0; // device 1 is on the panel; the click is on device 2's key
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
@@ -241,7 +243,7 @@ fn the_mute_key_carries_the_cell_it_was_drawn_for() {
 #[test]
 fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     panel.strip.selected = 0;
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
@@ -277,7 +279,7 @@ fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
 #[test]
 fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     panel.strip.selected = 0;
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
@@ -379,11 +381,7 @@ fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
 #[test]
 fn the_lock_keys_light_for_every_member_of_a_chain() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[
-        ("ACID 1", true, false),
-        ("ACID 2", true, false),
-        ("ACID 3", true, false),
-    ]);
+    let mut panel = panel_of(&[("ACID 1", false), ("ACID 2", false), ("ACID 3", false)]);
     panel.performance.set_keyboard_locks(vec![2, 3]);
     panel.performance.set_automation_locks(vec![1, 3]);
     let performance = std::sync::Arc::clone(&panel.performance);
@@ -425,7 +423,7 @@ fn the_lock_keys_light_for_every_member_of_a_chain() {
 #[test]
 fn the_lock_keys_light_in_the_accent_colour_when_that_cell_is_locked() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     let cells = strip_cells(layout(screen()).strip);
     let accent = acid_app::ui::theme::palette(panel.strip.cells[0].scheme).led_accent;
@@ -465,7 +463,7 @@ fn the_lock_keys_light_in_the_accent_colour_when_that_cell_is_locked() {
 #[test]
 fn a_drag_that_starts_on_a_lock_key_moves_nothing() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -487,7 +485,7 @@ fn a_drag_that_starts_on_a_lock_key_moves_nothing() {
 #[test]
 fn shift_click_on_a_cells_solo_or_mute_asks_for_the_chain() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -553,7 +551,7 @@ fn shift_click_on_a_cells_solo_or_mute_asks_for_the_chain() {
 #[test]
 fn the_solo_key_lights_when_that_cell_is_soloed() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     let cells = strip_cells(layout(screen()).strip);
     let fill_of = |output: &FullOutput, key_rect: Rect| {
@@ -595,7 +593,7 @@ fn the_solo_key_lights_when_that_cell_is_soloed() {
 #[test]
 fn a_selection_past_the_end_is_clamped_rather_than_panicking() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false)]);
     panel.strip.selected = 3;
     let ctx = Context::default();
 
@@ -614,7 +612,7 @@ fn a_selection_past_the_end_is_clamped_rather_than_panicking() {
 #[test]
 fn looking_at_the_other_device_and_back_keeps_the_step_you_were_on() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     // One frame with nothing on it yet: the panel's first switch is from no device to device 1, which lays that
     // device's editor down from a default. The hand's work starts after it, as it does in the app.
@@ -706,13 +704,19 @@ fn lines(output: &FullOutput) -> Vec<([Pos2; 2], eframe::egui::Stroke)> {
     found
 }
 
-/// The selected cell wears the accent border and its neighbour does not; a running device's lamp is lit and a stopped one's
-/// is dark. Both are painter shapes, so both are read back from what was drawn rather than from any private state.
+/// The selected cell wears the accent border and its neighbour does not; the lamp lights only for a device that received
+/// external MIDI, and a playing transport without MIDI leaves it dark. Both are painter shapes, so both are read back from
+/// what was drawn rather than from any private state.
 #[test]
-fn the_selected_cell_wears_the_accent_and_the_running_one_lights_its_lamp() {
+fn the_selected_cell_wears_the_accent_and_midi_activity_lights_its_lamp() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", false, false), ("BASS", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     panel.strip.selected = 1;
+    // Device 1 is playing its transport but received no external MIDI; device 2 received a message.
+    panel.states[0].set_transport(acid_app::device::Transport::Playing);
+    panel.states[1].mark_midi_input();
+    assert!(panel.states[0].is_playing(), "device 1 is playing");
+
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &state, vec![]);
 
@@ -731,25 +735,31 @@ fn the_selected_cell_wears_the_accent_and_the_running_one_lights_its_lamp() {
     assert!(outlined(cells[1]), "the selected cell's border is drawn");
     assert!(!outlined(cells[0]), "and its neighbour's is not");
 
-    // The lamp is drawn either way — it is the *colour* that says whether that device is playing — and it is the only small
-    // filled shape inside a cell: the face and the MUTE key are much wider.
+    // The lamp is drawn either way — it is the *colour* that says whether that device received MIDI — and it is the only
+    // small filled shape inside a cell: the face and the MUTE key are much wider.
     let lamp = |cell: Rect| {
         filled
             .iter()
             .find(|(rect, _)| {
                 rect.width() < 20.0 && rect.width() > 2.0 && cell.contains_rect(*rect)
             })
-            .map(|(_, colour)| *colour)
+            .map(|(rect, colour)| (*rect, *colour))
     };
-    assert_eq!(
-        lamp(cells[1]),
-        Some(acid_app::ui::theme::BLACK.led_on),
-        "a running device's lamp is lit"
+    let (rect, colour) = lamp(cells[1]).expect("the lit cell's lamp circle");
+    let want = lamp_rect(cells[1]);
+    assert!(
+        (rect.center() - want.center()).length() < 1.0 && (rect.width() - want.width()).abs() < 1.0,
+        "the lamp keeps its circle geometry and position"
     );
     assert_eq!(
-        lamp(cells[0]),
+        colour,
+        acid_app::ui::theme::BLACK.led_on,
+        "a device that received external MIDI lights its lamp"
+    );
+    assert_eq!(
+        lamp(cells[0]).map(|(_, colour)| colour),
         Some(acid_app::ui::theme::BLACK.led_off),
-        "and a stopped one's is dark"
+        "a playing device with no external MIDI stays dark"
     );
 }
 
@@ -759,7 +769,7 @@ fn the_selected_cell_wears_the_accent_and_the_running_one_lights_its_lamp() {
 #[test]
 fn removing_the_first_device_does_not_hand_its_editor_to_the_survivor() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", false, false), ("BASS", false, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     // The first frame settles device 1's editor from a default; what the hand does comes after it.
     run(&ctx, &mut panel, &state, vec![]);
@@ -790,7 +800,7 @@ fn the_face_follows_the_device_it_shows() {
     use acid_app::ui::{layout::layout, theme};
 
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", false, false), ("BASS", false, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     let ctx = Context::default();
     let face = layout(screen()).panel;
     let face_fill = |output: &FullOutput| {
@@ -832,7 +842,7 @@ fn the_strip_cell_wears_its_own_devices_colours() {
     use acid_app::ui::{layout, theme};
 
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", false, false), ("BASS", false, false)]);
+    let mut panel = panel_of(&[("ACID 1", false), ("BASS", false)]);
     panel.scheme = Scheme::Black;
     panel.strip.cells[1].scheme = Scheme::AmbientMoss;
     let ctx = Context::default();
@@ -865,11 +875,7 @@ fn the_strip_cell_wears_its_own_devices_colours() {
 #[test]
 fn dragging_a_cell_to_the_front_asks_to_move_that_device() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[
-        ("FIRST", false, false),
-        ("SECOND", false, false),
-        ("THIRD", false, false),
-    ]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false), ("THIRD", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -893,11 +899,7 @@ fn dragging_a_cell_to_the_front_asks_to_move_that_device() {
 #[test]
 fn the_drag_holds_the_devices_number_and_the_cell_it_is_over() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[
-        ("FIRST", false, false),
-        ("SECOND", false, false),
-        ("THIRD", false, false),
-    ]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false), ("THIRD", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -942,7 +944,7 @@ fn the_drag_holds_the_devices_number_and_the_cell_it_is_over() {
 #[test]
 fn a_press_that_does_not_move_is_a_click_and_a_drag_that_lands_where_it_started_asks_nothing() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -1001,7 +1003,7 @@ fn a_press_that_does_not_move_is_a_click_and_a_drag_that_lands_where_it_started_
 #[test]
 fn a_drag_that_starts_on_the_mute_key_or_the_caret_moves_nothing() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     let cells = strip_cells(layout(screen()).strip);
@@ -1026,11 +1028,7 @@ fn a_drag_paints_a_marker_where_the_machine_would_land() {
     use acid_app::ui::theme;
 
     let state = SharedState::new();
-    let mut panel = panel_of(&[
-        ("FIRST", false, false),
-        ("SECOND", false, false),
-        ("THIRD", false, false),
-    ]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false), ("THIRD", false)]);
     // SECOND, the second cell, is being carried over the first.
     panel.strip_drag = Some(StripDrag { number: 2, over: 0 });
 
@@ -1059,7 +1057,7 @@ fn a_drag_paints_a_marker_where_the_machine_would_land() {
 #[test]
 fn a_drag_behind_an_open_card_moves_nothing() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     panel.device_card.open = Some(0);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
@@ -1103,7 +1101,7 @@ fn tip_after_crossing(
 fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     let cells = strip_cells(layout(screen()).strip);
     let across = name_rect(cells[0]).center();
 
@@ -1173,7 +1171,7 @@ fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
 fn a_cells_name_explains_the_cell() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
+    let mut panel = panel_of(&[("FIRST", false), ("SECOND", false)]);
     let cells = strip_cells(layout(screen()).strip);
     let tip = hover(
         &ctx,
@@ -1197,7 +1195,7 @@ fn a_cells_name_explains_the_cell() {
 fn a_drum_cells_name_shows_its_kit_and_an_acid_cells_does_not() {
     let ctx = Context::default();
     let shared = SharedState::new();
-    let mut panel = panel_of(&[("DRUMS 1", false, false), ("ACID 2", false, false)]);
+    let mut panel = panel_of(&[("DRUMS 1", false), ("ACID 2", false)]);
     panel.strip.cells[0].kind = acid_app::device::DeviceKind::Drums;
     panel.kit_names.insert(1, "808".to_string());
     panel.kit_names.insert(2, "808".to_string());
@@ -1255,7 +1253,7 @@ fn a_drum_cells_name_shows_its_kit_and_an_acid_cells_does_not() {
 #[test]
 fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false)]);
     panel.strip.selected = 0;
     panel.device_picker.open = true;
     let ctx = Context::default();
@@ -1279,7 +1277,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 #[test]
 fn the_picker_offers_ten_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
-    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let mut panel = panel_of(&[("ACID 1", false)]);
     panel.strip.selected = 0;
     panel.device_picker.open = true;
     let ctx = Context::default();

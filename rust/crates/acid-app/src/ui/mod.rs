@@ -453,6 +453,10 @@ pub struct PanelState {
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
+    /// Each cell's external MIDI activity timer: `strip::paint` feeds it each device's shared activity counter every
+    /// frame and reads whether the lamp is still lit. The panel owns the tracker because it is a view over time, not a
+    /// reading of the machine.
+    pub midi_lamps: strip::MidiLamps,
     /// The drag on the strip while one is up: the machine it is carrying, by **number**, and the cell it is over. The strip
     /// writes and reads it; `main` never does, because the move itself arrives as a `Request` when the hand lets go, exactly as
     /// a cell click does.
@@ -669,6 +673,7 @@ impl Default for PanelState {
             settings: settings::Settings::default(),
             settings_request: None,
             strip: strip::Strip::default(),
+            midi_lamps: strip::MidiLamps::default(),
             strip_drag: None,
             // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
             // its own until then, so the master fader has cells to move rather than a panic to avoid.

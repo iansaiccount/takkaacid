@@ -198,6 +198,12 @@ pub struct PanelState {
   - Tests added: `state.rs` (`midi_activity_starts_at_zero_and_counts_each_mark`, `midi_activity_is_independent_per_state`); `message.rs` (`note_on_and_note_off_mark_midi_activity_but_cc_and_clock_do_not`); `performance.rs` (explicit device, focused + automation locks, track/global effect scopes and rack targets, unmapped CC/clock, button-bound note); `route.rs` (keyboard-lock chain, per-device port/channel/role filtering, focus path, clock).
   - Gates: `cargo nextest run --workspace` (3633 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` (clean), `cargo fmt --check` (clean).
   - Deviations: none. `mark_target_devices` is called after `consumed = true` and before applying the binding, so a matched binding marks even when pickup ignores the value.
-- [ ] Task 2 — MIDI activity lamp in the strip.
+- [x] Task 2 — MIDI activity lamp in the strip.
+  - `ui::strip` adds `MIDI_LAMP_HOLD_MS = 150` and `MidiLamps` (`lit(number, counter, now)` tracking per-number seen counter and `lit_until`; advances light/extend, backwards counters reset silently, initial 0 stays dark). `StripCell::running` and its doc are removed; module/lamp docs now describe the external MIDI activity lamp.
+  - `PanelState` gains `midi_lamps: strip::MidiLamps` (defaulted). `strip::paint` takes one `Instant::now()` per frame, reads each filled cell index's `state.states[index].midi_activity()` (0 when absent), calls `state.midi_lamps.lit(cell.number, counter, now)` and paints the unchanged lamp circle with `p.led_on`/`p.led_off`.
+  - `main::strip_cell` no longer copies transport; all `StripCell` literals across `src` and `tests` drop `running` (~64 lines). `tests/devices_live.rs` `panel_of` now takes `(name, muted)` and populates `panel.states` with one `SharedState` per cell; the lamp test was renamed to `the_selected_cell_wears_the_accent_and_midi_activity_lights_its_lamp`, marks device 2 with `mark_midi_input()`, sets device 1's transport playing (proving playing-but-unmarked stays dark), and pins the lamp circle geometry/position.
+  - Tests added: `strip.rs` unit tests `a_lamp_lights_on_advance_for_the_hold_then_clears`, `a_new_counter_extends_the_hold`, `each_devices_lamp_is_independent`, `a_backwards_counter_resets_without_lighting`.
+  - Gates: `cargo nextest run --workspace` (3637 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` (clean), `cargo fmt --check` (clean after `cargo fmt`).
+  - Deviations: none; no screenshot retake (guide task is Task 3).
 - [ ] Task 3 — guide wording and pinned facts.
 - [ ] Task 4 — branch review and PR update.

@@ -1462,7 +1462,6 @@ fn opening_roll_or_mix_closes_the_timeline_face() {
             kind: device.kind(),
             number: device.number,
             scheme: device.scheme,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,

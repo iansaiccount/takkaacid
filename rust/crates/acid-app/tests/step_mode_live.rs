@@ -296,7 +296,6 @@ fn switching_device_drops_a_held_drum_step_entry() {
         kind: DeviceKind::Acid,
         number: 2,
         scheme: acid_app::device::Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

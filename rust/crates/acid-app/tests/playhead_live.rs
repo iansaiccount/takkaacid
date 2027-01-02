@@ -69,7 +69,6 @@ fn panel_showing(kind: DeviceKind) -> PanelState {
         name: format!("{} 1", kind.name()),
         number: 1,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

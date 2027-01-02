@@ -34,7 +34,6 @@ fn fill(rack: &Rack, panel: &mut PanelState) {
             kind: d.kind(),
             number: d.number,
             scheme: d.scheme,
-            running: d.state.is_playing(),
             muted: d.state.is_muted(),
             key_locked: false,
             auto_locked: false,

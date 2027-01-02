@@ -411,7 +411,6 @@ fn a_locked_keyboard_chain_maps_each_device_by_its_own_key_flag() {
         kind: DeviceKind::Acid,
         number,
         scheme: Scheme::Black,
-        running: false,
         muted: false,
         key_locked: true,
         auto_locked: false,

@@ -341,7 +341,6 @@ fn f9_chords_toggle_record_note_arm_and_auto_arm_with_no_device_latch() {
         kind: acid_app::device::DeviceKind::Acid,
         number: 1,
         scheme: acid_app::device::Scheme::Black,
-        running: false,
         muted: false,
         key_locked: false,
         auto_locked: false,

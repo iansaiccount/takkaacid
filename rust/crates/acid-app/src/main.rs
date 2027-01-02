@@ -2260,7 +2260,6 @@ fn strip_cell(
         number: device.number,
         // Each cell wears its own device's colours: the strip is the legend of the rack.
         scheme: device.scheme,
-        running: device.state.is_playing(),
         muted: device.state.is_muted(),
         key_locked: performance.keyboard_locked(device.number),
         auto_locked: performance.automation_locked(device.number),
@@ -5774,7 +5773,6 @@ mod tests {
                         kind: DeviceKind::Acid,
                         number: rack.devices()[0].number,
                         scheme: acid_app::device::Scheme::Black,
-                        running: false,
                         muted: false,
                         key_locked: false,
                         auto_locked: false,
@@ -5784,7 +5782,6 @@ mod tests {
                         kind: DeviceKind::Drums,
                         number: drum_number,
                         scheme: acid_app::device::Scheme::Black,
-                        running: false,
                         muted: false,
                         key_locked: false,
                         auto_locked: false,

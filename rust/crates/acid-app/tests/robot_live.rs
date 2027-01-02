@@ -70,7 +70,6 @@ fn three_track_robot_panel() -> (PanelState, Arc<SharedState>) {
             number,
             kind: DeviceKind::Acid,
             scheme: Scheme::Black,
-            running: false,
             muted: false,
             key_locked: false,
             auto_locked: false,
