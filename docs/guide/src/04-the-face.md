@@ -11,9 +11,12 @@ Six bands, top to bottom: the strip, the top strip, the knob row, the step row, 
 The band the panel gained, and the only one that is about the rack rather than about the device on it. It is **62 design px**
 high — two rows of four 30 px slots with a 2 px gap — and every slot is always drawn: the devices in the rack fill the slots
 first, row by row (the first four across the top row, the next four across the bottom), and the rest are recessed `EMPTY SLOT`
-cells that open the add-device picker on a click. A filled cell carries its name, a lamp while it runs, its `S` solo, its `M` mute,
+cells that open the add-device picker on a click. A filled cell carries its name, a round **MIDI activity lamp**, its `S` solo, its `M` mute,
 its `KEY LOCK` and `AUTO LOCK` icon keys, and the selected cell's border and caret; `+` at the right wall, full height,
-adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
+adds another. The lamp is a status indicator, not a button: it lights for about 150 ms whenever that device receives
+external MIDI — notes delivered to it, or a mapped controller or button note addressed to it — and stays dark otherwise;
+transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not
+light it. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 
 ## The top strip
 

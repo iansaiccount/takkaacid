@@ -1884,4 +1884,52 @@ gone 'clicking a lane'"'"'s empty row selects that device and bar' "the guide sa
 gone 'shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
 gone 'The clip-envelope strip shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
 
+# Phase 78 plan 03: the strip's round lamp is an external MIDI activity lamp that lights for about 150 ms on notes or
+# mapped controllers addressed to that device, and not on transport, clock, internal edits or computer-keyboard/automation
+# activity. Positive pins read the flattened book; gone guards keep the retired lamp-while-running wording out.
+for fact in \
+  'MIDI activity lamp' \
+  'status indicator, not a button' \
+  'lights for about 150 ms whenever that device receives external MIDI' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it' \
+  'lit for about 150 ms on external MIDI addressed to that device, dark otherwise'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+for fact in \
+  'round **MIDI activity lamp**' \
+  'notes delivered to it, or a mapped controller or button note addressed to it' \
+  'stays dark otherwise'; do
+  grep -qF -- "$fact" src/04-the-face.md || { echo "page 04 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+for fact in \
+  'a round MIDI activity lamp' \
+  'a status indicator, not a button' \
+  'lighting for about 150 ms whenever that device receives' \
+  'a note delivered to it, or a mapped controller or button note addressed to it' \
+  'staying dark otherwise' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light' \
+  'it'; do
+  grep -qF -- "$fact" src/18-a-rack-of-devices.md || { echo "page 18 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+for fact in \
+  'round **MIDI activity' \
+  'status indicator, not a button' \
+  'lights for' \
+  'about 150 ms whenever that device receives external MIDI' \
+  'notes delivered to it, or a mapped controller or button note' \
+  'addressed to it' \
+  'stays dark otherwise' \
+  'computer-keyboard or automation activity do not light it'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+for fact in \
+  'a round MIDI activity' \
+  'lit for about 150 ms on external MIDI addressed to that device, dark otherwise'; do
+  grep -qF -- "$fact" src/40-glossary.md || { echo "page 40 lost the MIDI activity lamp fact: $fact"; exit 1; }
+done
+gone 'lamp while it runs' "the guide still calls the strip lamp a running lamp"
+gone "lit while that device's sequencer is running" "the guide still lights the lamp from the sequencer running"
+gone 'its cell in the strip is already lit' "the guide still lights the strip cell from transport playback"
+gone "it is playing the rack's transport" "the guide still ties the strip lamp to transport playback"
+
 echo "guide: ok"
