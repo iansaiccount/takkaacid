@@ -447,7 +447,20 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     re-run (Task 3 already green: nextest 3662 passed / 1 skipped, clippy and fmt clean).
   - Files changed: `docs/guide/src/{01,05,11,12,19,20,22,26,27}*.md`, `README.md`, `EAR_TESTING.md`,
     `docs/guide/check.sh`, this plan. Commit: see `git log` (Task 4 commit on `forro-demo-song`).
-  - **Task 4b pending:** retake the affected screenshots (`banks-card.png`, `sampler-card.png`, `kit-browser.png`) and
-    update `docs/guide/src/img/README.md`, per the plan's screenshot step; `img/README.md` was intentionally not touched
-    here.
+  - **Task 4b — screenshot retakes and image session notes (done).** On 2027-01-02, retook only `docs/guide/src/img/
+    banks-card.png`, `docs/guide/src/img/sampler-card.png` and `docs/guide/src/img/kit-browser.png` on fresh `Xvfb`
+    displays `:931`, `:932` and `:933` (`Xvfb :N -screen 0 2000x1400x24`; each `getdisplaygeometry` said `2000 1400` and
+    `getwindowgeometry` `1960x1340`), built debug app, fresh data dirs (`/tmp/takka-guide-79-banks` and `-kits` empty,
+    `-samplercard` given a hand-written two-zone `patches/SAMPLER/GUIDE PAD` with `guide.wav` 220 Hz, `high.wav` 880 Hz
+    and `patch.json`), existing doubled click coordinates (`BANKS` 162,1266; `+` 1898,104 / `SAMPLER` 980,520 / heading
+    336,1054 / bank selector 725,196; `+` 1898,104 / `DRUMS` 980,472 / kit picker 336,1054), pointer parked 1990,1390,
+    `import -window` uncropped. Images verified with `identify` at `1960x1340`: `banks-card.png` shows all seventeen
+    demo rows ending in `Xote da Lua` with `PAGE 1 / 1` and dimmed `PREV`/`NEXT`; `sampler-card.png` shows the open
+    bank menu listing all eight factory banks (`TakkaSampler`…`Forro`) plus `Your Patches`, `PAGE 1 / 2`; `kit-browser.png`
+    shows all sixteen factory kits with `Forro` between `Darbuka` and `LinnDrum`. Updated their three rows in
+    `docs/guide/src/img/README.md`, fixed the stale "current sixteen-demo one" to "current seventeen-demo one", and added
+    a phase-79 session bullet. All app and Xvfb PIDs started were killed by exact PID; `pgrep -x takka-acid` then printed
+    only the pre-existing release instance (PID 2905385) and `pgrep -a Xvfb` printed nothing. `./docs/guide/check.sh`:
+    `guide: ok`. No Rust source changed (cargo gates not re-run). Commit: `docs(guide): retake demo, sampler and kit
+    browser screenshots for Forro` on `forro-demo-song`.
 - Tasks 5 pending.
