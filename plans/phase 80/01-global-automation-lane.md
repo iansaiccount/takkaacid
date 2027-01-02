@@ -483,3 +483,17 @@ Five inputs/failure modes the spec implies and the tests must cover:
   lives in the shared harness. Gates: nextest workspace 3690 passed (1 skipped), clippy clean, fmt clean. Ruling:
   `boxed::dial_face` and `common::painted_circles` are small shared helpers needed to paint/assert the ring without a
   duplicated geometry or a second shape walker.
+- Task 6 — done: the book now describes the `RACK` row as the rack's one global automation lane with `MASTER`, `TEMPO`
+  (`0..=100%` mapped linearly to `40..=300 BPM`, lane row `RACK TEMPO`), the rack EQ and both rack effect slots;
+  `30-song-and-timeline.md` gains "The tempo lane and the global controls" covering the driven `SONG` playback/readout/curved
+  clock, the nudge refusal and capture takeover with no touch latch, the manual tempo/learned MIDI/external clock base,
+  MIX master and `GLOBAL` rack effect/EQ driven display/refusal/takeover, and the HI-Q CHOPPER flat/moving lane policy.
+  The same facts were aligned in `04-the-face.md` (driven tempo well outline), `09-playing.md`, `14-midi.md` (lane over
+  clock follower), `20-reference.md` (mixer global gestures, tempo nudge row, timeline target list, tempo well,
+  CHOPPER flat/moving fallback), `24-the-mixer.md`, `29-performance-templates.md`, `36-the-chopper.md` and
+  `40-glossary.md`. `docs/guide/check.sh` gains a Phase 80 block of 19 positive pins and two `gone` guards (old incomplete
+  target list, manual-BPM tempo-well claim) while keeping every existing pin and guard true. README checked: no claim is
+  now false, so it is unchanged. Screenshots: none needed — no face or layout changed, and the automated outlines appear
+  only while a song with an active lane is playing, so no existing guide picture is contradictory. Gates:
+  `./docs/guide/check.sh` ok; `cargo nextest run --workspace` 3690 passed (1 skipped); `cargo clippy --workspace
+  --all-targets -- -D warnings` clean; `cargo fmt --check` clean.

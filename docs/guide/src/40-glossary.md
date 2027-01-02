@@ -49,7 +49,7 @@ single-device focus; see [`18-a-rack-of-devices`](18-a-rack-of-devices.md).
 **Kit** — A drum device's sixteen sample voices, each with its own sample, envelope, filter and tuning; see
 [`22-the-drum-machine`](22-the-drum-machine.md).
 
-**Lane** — One horizontal row of the timeline, one per device, plus the `RACK` row for rack targets. Each lane carries its
+**Lane** — One horizontal row of the timeline, one per device, plus the `RACK` row for the rack's global targets (`MASTER`, `TEMPO`, rack EQ and effects). Each lane carries its
 own note-arm and automation-arm keys; see [`30-song-and-timeline`](30-song-and-timeline.md).
 
 **Learn** — The sticky MIDI teaching session: `LEARN`, then click a face, mixer or performance control, then move or

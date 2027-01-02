@@ -97,6 +97,11 @@ going silent. Moving the break's `START` and `END` markers keeps the prepared re
 refreshes it, and switching back to `SPEED` leaves the detent untouched. Automating `TUNING` on a CHOPPER is the one
 exception: the prepared rendering follows the dial's manual position, so automating `TUNING` falls back to tape speed.
 
+A `TEMPO` automation lane drives the HI-Q rendering too: while the lane is flat at the playhead the app prepares it at the
+lane's BPM, and while the lane is moving — a ramp or a smooth curve between points — it leaves the attached rendering in
+place rather than re-rendering every frame, so notes whose tempo no longer matches fall back to tape speed until the lane is
+flat again. The `LIVE` engine and `SPEED` mode are unaffected.
+
 In `LIVE`, each struck voice runs the WSOLA stretch engine in the audio callback on the original break, with no
 pre-rendered copy and nothing to wait for, so there is no fallback. A slice plays its span at the rate `SPEED` and the
 tempo set, at the pitch `TUNING`, `TRANS` and the pitch LFO set; live tempo, `SPEED`, `TUNING`, `TRANS` and pitch-LFO

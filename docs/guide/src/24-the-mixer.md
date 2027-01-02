@@ -168,6 +168,13 @@ The column at the right wall is the rack's own: the **output meter** and the **m
 The master is one gain over both channels, applied after every strip and every return — every slot's return, the rack's EQ — and
 before the ceiling. It is saved with the song the way everything else here is.
 
+**Automation on the global controls.** While a playing song drives a `MASTER` lane or a `GLOBAL` rack effect or rack EQ
+target, the master fader and that `GLOBAL` dial, switch or `ON` key show the lane's driven value: a dial wears the circular
+accent ring, the fader and keys a rectangular accent outline, and a continuous control's hover readout ends in
+`(automated)`. The hand is refused outside a capturing recording pass; during a `RACK` `AUTO` + `SONG` recording pass the hand takes
+over and the moves record into the rack lane. A strip's fader, `PAN`, sends and `TRACK` row controls do not show or follow the
+song lane on this face.
+
 The output is protected by a **linked limiter**: it reads the louder of the two channels, sample by sample, and turns both
 down by the same amount, so a peak on one side can never shift the image. At unity and with every send shut, the ceiling
 behaves exactly as it did before the console existed.

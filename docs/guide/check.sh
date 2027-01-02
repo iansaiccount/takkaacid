@@ -1976,4 +1976,34 @@ for page in src/04-the-face.md src/20-reference.md; do
     || { echo "page $page lost the AUTO LOCK lamp gate sentence"; exit 1; }
 done
 
+# Phase 80: the RACK row is the rack's one global automation lane, TEMPO joins its targets across the
+# normalised 0..=100% to 40..=300 BPM mapping, a TEMPO lane drives SONG playback, the readout, the curved
+# BAR clock and CHOPPER preparation, the tempo nudges and MIX global controls follow the takeover rule, and
+# the manual tempo, learned MIDI tempo fader and external MIDI clock follower stay the manual base. Positive
+# pins read the flattened book; the gone guards keep the retired incomplete target list and manual-BPM claim out.
+for fact in \
+  'one global automation lane' \
+  '`MASTER`, `TEMPO`, the rack EQ and both rack effect slots' \
+  'its normalised `0..=100%` value mapped linearly to `40..=300 BPM`' \
+  '`TEMPO -` and `TEMPO +` stepper arrows' \
+  'refuse outside a capturing recording pass' \
+  'the readout stays on the driven BPM' \
+  'a nudge never latches the readout onto the manual base' \
+  'a learned MIDI tempo fader and the external MIDI clock follower all remain the manual base' \
+  'In `PATTERN` source, on pause and while stopped the base is what sounds' \
+  'elapsed and total time follow the same `TEMPO` curve' \
+  'reads `RACK TEMPO`' \
+  'master fader and the `GLOBAL` rack effect and rack EQ controls' \
+  'a dial wearing the circular accent ring, the fader and keys a rectangular accent outline' \
+  'hover readout ending in `(automated)`' \
+  'lane is flat at the playhead' \
+  'lane is moving at the playhead' \
+  'fall back to tape speed until the lane is flat again' \
+  'the tempo well shows the driven lane BPM and wears a rectangular accent outline' \
+  '`LIVE` engine and `SPEED` mode are unaffected'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'rack targets (master, rack EQ and effects)' "the guide gives the RACK row the incomplete old target list"
+gone 'the tempo well shows the manual BPM' "the guide says the tempo well ignores a driving lane"
+
 echo "guide: ok"

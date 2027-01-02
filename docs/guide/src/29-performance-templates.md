@@ -87,8 +87,10 @@ switches and on/off key. On `TRACK EQ` or `GLOBAL EQ`, `KNOB 1..3` and `ON` act 
 `HIGH`, `ON` toggles the EQ, and there are no switch targets. `FX SWITCH`/`FX ON` names remain in old saved maps and
 resolve through the focused row.
 
-**Rack.** `TEMPO` moves the shared tempo cell. `TEMPO -` and `TEMPO +` nudge it one BPM; `MASTER` moves the rack's master
-fader.
+**Rack.** `TEMPO` moves the shared tempo cell — the manual base, even while a `TEMPO` lane drives a playing song's sound.
+`TEMPO -` and `TEMPO +` nudge it one BPM: while a `TEMPO` automation lane drives the playing song they show the driven BPM,
+refuse outside a capturing recording pass, and write and record during a `RACK` `AUTO` + `SONG` recording pass. `MASTER` moves the
+rack's master fader.
 
 **Drum selected voice.** `DRUM ATTACK` … `DRUM TUNE`, `DRUM FILTER`, `DRUM HIT`, `DRUM VOICE` and `DRUM VOICE MUTE` act
 on the target drum machine's currently selected voice. The voice selector is a selector over the sixteen voices; the

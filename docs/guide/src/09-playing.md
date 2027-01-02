@@ -21,6 +21,13 @@ The tempo readout sits in the top strip, in BPM, from **40–300**. Two things m
 There is a third way in, and it is not a nudge: a learned controller fader throws the tempo wherever you leave it
 ([`14-midi`](14-midi.md)).
 
+While a `TEMPO` automation lane drives a playing song, the tempo readout shows the lane's BPM with a rectangular accent
+outline, and the nudge controls (`TEMPO -` / `TEMPO +`, `shift+up` / `shift+down` and the controller's tempo nudges) refuse
+outside a capturing recording pass: no manual write and no unsaved flag. During a capturing `RACK` `AUTO` + `SONG` recording pass they
+write the manual BPM and record the moves into the `TEMPO` lane, and the readout stays on the driven BPM rather than latching
+onto the manual base. The manual tempo, a learned controller fader and an external MIDI clock follower all remain the manual
+base ([`30-song-and-timeline`](30-song-and-timeline.md)).
+
 Holding `shift+up` or `shift+down` sweeps the tempo; the up and down arrows are the only keys in the panel that repeat while
 held.
 

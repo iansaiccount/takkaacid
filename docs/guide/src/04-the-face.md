@@ -47,7 +47,8 @@ follows the lock gate. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that
 - **Two readouts** at the right: the pattern that is playing (`A1` … `H8`) beside a dim `PTN` caption, and the tempo
   in BPM beside a dim `BPM` caption. Both are recessed wells painted in the normal face font — the value at the left,
   its caption at the right — and both answer the pointer: hover one and it says what it is.
-  The value is in the accent ink; the caption is the dim silk.
+  The value is in the accent ink; the caption is the dim silk. While a `TEMPO` automation lane drives a playing song, the
+  tempo well shows the driven lane BPM and wears a rectangular accent outline ([`30-song-and-timeline`](30-song-and-timeline.md)).
 
 From left to right the top strip runs volume knob, wordmark, the song name with its gear and help cluster, the tape deck,
 the `KEY` picker, the tempo stepper, then the pattern and tempo readouts.
