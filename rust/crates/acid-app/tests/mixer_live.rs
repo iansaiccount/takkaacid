@@ -11,7 +11,8 @@ use acid_app::midi::performance::{DeviceScope, EffectScope, PerformanceTarget};
 use acid_app::state::SharedState;
 use acid_app::ui::{self, PanelState, bottom_row, dispatch, layout};
 use common::{
-    click, design_screen, hover, painted_rects, painted_text, painted_text_rects, run_frame, screen,
+    click, design_screen, hover, painted_circles, painted_rects, painted_strokes, painted_text,
+    painted_text_rects, run_frame, screen,
 };
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
 
@@ -3443,6 +3444,433 @@ fn a_midi_row_draws_its_own_captions_switches_and_on() {
             "missing MIDI DELAY caption {caption}: {words:?}"
         );
     }
+}
+
+#[test]
+fn the_automated_master_fader_shows_and_refuses_outside_capture() {
+    use acid_app::record::Phase;
+    use acid_app::ui::theme;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    global.master.set(0.4);
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    panel.automation.rack.master = Some(0.8);
+    let master = layout::master_cell(strips_area());
+    let fader = ui::mixer_panel::master_fader_rect(master, 1.0);
+    let accent = theme::palette(panel.scheme).led_accent;
+    let out = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(fader)),
+        "the automated master fader wears a rectangular accent outline"
+    );
+    let words = hover(&ctx, &mut panel, &shared, design_screen(), fader.center()).join(" ");
+    assert!(
+        words.contains("80% (automated)"),
+        "the master fader reads the driven value and marks it automated: {words}"
+    );
+    assert!(!panel.dirty);
+
+    // Outside a capturing pass the hand is refused: no write, no dirty, no touch.
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        fader.center(),
+        40.0,
+    );
+    assert_eq!(
+        global.master.get(),
+        0.4,
+        "an automated master refuses the hand outside a capturing pass"
+    );
+    assert!(!panel.dirty);
+    assert_eq!(panel.automation_touch, None);
+
+    // During capture the drag starts from the driven value and writes the manual base.
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.rack_auto = true;
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        fader.center(),
+        40.0,
+    );
+    let expected = 0.8 - 40.0 / fader.height();
+    assert!(
+        (global.master.get() - expected).abs() < 0.06,
+        "the capture drag took over from the driven 0.8: {} (expected about {expected})",
+        global.master.get()
+    );
+    assert!(panel.dirty, "the takeover dirtied the session");
+}
+
+#[test]
+fn an_automated_global_effect_knob_and_key_obey_the_lane() {
+    use acid_app::record::Phase;
+    use acid_app::ui::boxed::dial_face;
+    use acid_app::ui::theme;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let reverb = &band.columns[ui::mixer_panel::Column::Slot(0).index()][1];
+    let delay = &band.columns[ui::mixer_panel::Column::Slot(1).index()][1];
+    panel.automation.rack.slots[0].knobs[0] = Some(0.9);
+    panel.automation.rack.slots[0].on = Some(1.0);
+    panel.automation.rack.slots[1].switches[0] = Some(1.0);
+    let scale = layout::scale(design_screen());
+    let accent = theme::palette(panel.scheme).led_accent;
+    let out = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let face = dial_face(reverb.knobs[0], scale);
+    assert!(
+        painted_circles(&out)
+            .iter()
+            .any(|(centre, radius, stroke)| {
+                (*centre - face.center()).length() < 0.5
+                    && (*radius - (face.width() * 0.5 + 2.0 * scale)).abs() < 0.5
+                    && stroke.color == accent
+                    && stroke.width > 0.0
+            }),
+        "the automated reverb knob wears the circular accent ring"
+    );
+    let strokes = painted_strokes(&out);
+    for (label, key) in [("reverb ON", reverb.on), ("delay FREE", delay.extras[0])] {
+        assert!(
+            strokes
+                .iter()
+                .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(key)),
+            "the automated {label} key wears the rectangular accent outline"
+        );
+    }
+    let captions = |output: &eframe::egui::FullOutput, cell: Rect| -> Vec<String> {
+        painted_text_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| cell.contains(rect.center()))
+            .map(|(_, text)| text)
+            .collect()
+    };
+    assert!(
+        captions(&out, reverb.on).iter().any(|line| line == "ON"),
+        "the driven ON key shows ON while the manual base is off"
+    );
+    assert!(
+        captions(&out, delay.extras[0])
+            .iter()
+            .any(|line| line == "FREE"),
+        "the driven delay switch shows FREE while the manual base is SYNC"
+    );
+    let words = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        reverb.knobs[0].center(),
+    )
+    .join(" ");
+    assert!(
+        words.contains("90% (automated)"),
+        "the automated knob hover shows the driven value: {words}"
+    );
+
+    // Outside capture the hand is refused on the knob and the keys.
+    let manual_knob = global.slots[0].knob(0);
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        reverb.knobs[0].center(),
+        -20.0,
+    );
+    assert_eq!(global.slots[0].knob(0), manual_knob);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        reverb.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(!global.slots[0].is_on());
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        delay.extras[0].center(),
+        Modifiers::NONE,
+    );
+    assert!(!global.slots[1].switch(0));
+    assert!(!panel.dirty);
+    assert_eq!(panel.automation_touch, None);
+
+    // During capture the drag writes the manual base, and the keys toggle it.
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.rack_auto = true;
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        reverb.knobs[0].center(),
+        -20.0,
+    );
+    assert!(
+        global.slots[0].knob(0) > 0.9,
+        "the capture drag took over from the driven 0.9: {}",
+        global.slots[0].knob(0)
+    );
+    assert!(panel.dirty);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        reverb.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        global.slots[0].is_on(),
+        "the capture click wrote the ON base"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        delay.extras[0].center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        global.slots[1].switch(0),
+        "the capture click wrote the FREE base"
+    );
+}
+
+#[test]
+fn an_automated_rack_eq_knob_and_on_key_obey_the_lane() {
+    use acid_app::automation::EqBand;
+    use acid_app::record::Phase;
+    use acid_app::ui::boxed::dial_face;
+    use acid_app::ui::theme;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    let band = ui::mixer_panel::band_rects(upper_band());
+    let eq = &band.columns[ui::mixer_panel::Column::Eq.index()][1];
+    panel.automation.rack.eq[EqBand::Low.index()] = Some(0.9);
+    panel.automation.rack.eq_on = Some(1.0);
+    let scale = layout::scale(design_screen());
+    let accent = theme::palette(panel.scheme).led_accent;
+    let out = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let face = dial_face(eq.knobs[0], scale);
+    assert!(
+        painted_circles(&out)
+            .iter()
+            .any(|(centre, radius, stroke)| {
+                (*centre - face.center()).length() < 0.5
+                    && (*radius - (face.width() * 0.5 + 2.0 * scale)).abs() < 0.5
+                    && stroke.color == accent
+                    && stroke.width > 0.0
+            }),
+        "the automated rack EQ knob wears the circular accent ring"
+    );
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(eq.on)),
+        "the automated rack EQ ON key wears the rectangular accent outline"
+    );
+    let captions: Vec<String> = painted_text_rects(&out)
+        .into_iter()
+        .filter(|(rect, _)| eq.on.contains(rect.center()))
+        .map(|(_, text)| text)
+        .collect();
+    assert!(
+        captions.iter().any(|line| line == "ON"),
+        "the driven rack EQ ON key shows ON while the manual base is off"
+    );
+    let words = hover(
+        &ctx,
+        &mut panel,
+        &shared,
+        design_screen(),
+        eq.knobs[0].center(),
+    )
+    .join(" ");
+    assert!(
+        words.contains("(automated)"),
+        "the automated rack EQ hover marks it automated: {words}"
+    );
+
+    // Outside capture the hand is refused on the knob and the ON key.
+    let manual_knob = global.eq_low.get();
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.knobs[0].center(),
+        -20.0,
+    );
+    assert_eq!(global.eq_low.get(), manual_knob);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(!global.eq_on.load(Ordering::Relaxed));
+    assert!(!panel.dirty);
+
+    // During capture the drag writes the manual base, and the ON key toggles it.
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.rack_auto = true;
+    drag_knob(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.knobs[0].center(),
+        -20.0,
+    );
+    assert!(
+        global.eq_low.get() > 0.9,
+        "the capture drag took over from the driven 0.9: {}",
+        global.eq_low.get()
+    );
+    assert!(panel.dirty);
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        eq.on.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        global.eq_on.load(Ordering::Relaxed),
+        "the capture click wrote the rack EQ ON base"
+    );
+}
+
+#[test]
+fn an_automated_synced_delay_time_snaps_on_release_during_capture() {
+    use acid_app::record::Phase;
+
+    // The same automated capture drag in FREE (no snap) gives the raw release position; in SYNC the knobs rest on the
+    // nearest catalogue detent instead.
+    let drag = |free: bool| -> f32 {
+        let ctx = Context::default();
+        let shared = SharedState::new();
+        let global = Arc::new(GlobalMix::default());
+        global.slots[1].set_kind(EffectKind::Delay);
+        global.slots[1].set_switch(0, free);
+        let mut panel = PanelState {
+            mixer: true,
+            states: vec![Arc::clone(&shared)],
+            global: Arc::clone(&global),
+            ..PanelState::default()
+        };
+        panel.record.phase = Phase::Recording;
+        panel.record.targets.song = true;
+        panel.record.rack_auto = true;
+        panel.automation.rack.slots[1].knobs[0] = Some(0.2);
+        let band = ui::mixer_panel::band_rects(upper_band());
+        let rect = band.columns[ui::mixer_panel::Column::Slot(1).index()][1].knobs[0];
+        drag_knob(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            rect.center(),
+            -12.0,
+        );
+        assert!(panel.dirty, "the capture drag wrote the manual base");
+        global.slots[1].knob(0)
+    };
+    let catalogue = acid_core::delay::affordable(acid_app::audio::mixer::DELAY_SECONDS);
+    let raw = drag(true);
+    assert!(
+        catalogue.iter().all(|division| {
+            (raw - acid_core::delay::position_of(*division, catalogue)).abs() > 1e-3
+        }),
+        "the FREE drag releases between detents: {raw}"
+    );
+    let snapped = drag(false);
+    let detent =
+        acid_core::delay::position_of(acid_core::delay::nearest(raw, catalogue), catalogue);
+    assert!(
+        (snapped - detent).abs() < 1e-5,
+        "an automated synced TIME still snaps on release: {snapped} against {detent}"
+    );
+    assert!(
+        (snapped - raw).abs() > 1e-3,
+        "the synced knob did not rest on the raw FREE position: {snapped} against {raw}"
+    );
+}
+
+#[test]
+fn a_mix_frame_without_strips_paints_automated_rack_controls_without_panicking() {
+    use acid_app::automation::EqBand;
+    use acid_app::ui::theme;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let global = Arc::new(GlobalMix::default());
+    let mut panel = PanelState {
+        mixer: true,
+        states: Vec::new(),
+        global: Arc::clone(&global),
+        ..PanelState::default()
+    };
+    panel.strip.selected = 2;
+    panel.automation.rack.master = Some(0.8);
+    panel.automation.rack.slots[0].knobs[0] = Some(0.9);
+    panel.automation.rack.slots[0].on = Some(1.0);
+    panel.automation.rack.slots[1].switches[0] = Some(1.0);
+    panel.automation.rack.eq[EqBand::Low.index()] = Some(0.9);
+    panel.automation.rack.eq_on = Some(1.0);
+    let out = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let fader = ui::mixer_panel::master_fader_rect(layout::master_cell(strips_area()), 1.0);
+    let accent = theme::palette(panel.scheme).led_accent;
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(fader)),
+        "the master fader still paints its automated outline with no strip mirror"
+    );
 }
 
 #[test]

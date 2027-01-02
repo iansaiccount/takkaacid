@@ -261,6 +261,15 @@ pub(super) fn fitted_font(painter: &Painter, label: &str, font: FontId, max_widt
     }
 }
 
+/// The circle a boxed dial's face occupies inside its cell, where [`paint_knob`] draws it.
+///
+/// One geometry for the dial face and anything drawn around it, such as the automated accent ring.
+pub fn dial_face(rect: Rect, scale: f32) -> Rect {
+    let radius = (rect.height() * 0.5 - KNOB_RADIUS_INSET * scale).max(4.0);
+    let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
+    Rect::from_center_size(centre, Vec2::splat(radius * 2.0))
+}
+
 /// Paint a boxed dial: a circle, pointer and caption on one baseline, as the effects rows draw them.
 pub fn paint_knob(
     painter: &Painter,
@@ -270,8 +279,9 @@ pub fn paint_knob(
     scale: f32,
     palette: &theme::Palette,
 ) {
-    let radius = (rect.height() * 0.5 - KNOB_RADIUS_INSET * scale).max(4.0);
-    let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
+    let face = dial_face(rect, scale);
+    let radius = face.width() * 0.5;
+    let centre = face.center();
     painter.circle_filled(centre, radius, palette.panel_raised);
     painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.silkscreen_dim));
     let travel = value.clamp(0.0, 1.0);

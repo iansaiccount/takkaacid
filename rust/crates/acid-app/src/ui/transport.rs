@@ -66,6 +66,19 @@ pub fn apply_nudge(rack: &mut crate::device::Rack, direction: i8) -> bool {
     true
 }
 
+/// Whether a tempo nudge may write the manual BPM: true when no Tempo lane drives the playing Song, or a live
+/// recording pass captures it.
+///
+/// The deck's arrows, the keyboard shortcut and the performance keys all ask this one question; a driven lane refuses
+/// the write outside capture so the manual base and the session's dirty flag stay untouched.
+pub fn tempo_nudge_editable(rack: &crate::device::Rack, panel: &super::PanelState) -> bool {
+    let target = crate::automation::AutomationTarget::Tempo;
+    crate::automation::shown_automation(rack)
+        .value_for(target)
+        .is_none()
+        || crate::automation::can_take_over(&panel.record, target)
+}
+
 /// What a `PAUSE` says when there is nothing to pause. A key that refuses in silence reads as broken.
 pub const NOTHING_TO_PAUSE: &str = "NOTHING TO PAUSE";
 

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 // (Pattern is used through Arrangement's lanes in this module's callers.)
+use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use serde::{Deserialize, Serialize};
 
 use crate::arrangement::{Arrangement, CompiledSong, TICKS_PER_BAR};
@@ -106,6 +107,47 @@ impl AutoMode {
 
 /// The tick grid `SNAP` quantises automation edits and record points to: one 1/16 cell.
 pub const SONG_SNAP_TICKS: u32 = 6;
+
+/// A BPM as the Tempo lane's normalised `0..=1` value: the one `MIN_BPM..=MAX_BPM` conversion.
+pub fn tempo_to_lane(bpm: f32) -> f32 {
+    ((clamp_bpm(bpm) - MIN_BPM) / (MAX_BPM - MIN_BPM)).clamp(0.0, 1.0)
+}
+
+/// A Tempo lane's normalised `0..=1` value as BPM: the one `MIN_BPM..=MAX_BPM` conversion.
+pub fn tempo_from_lane(value: f32) -> f32 {
+    clamp_bpm(MIN_BPM + value.clamp(0.0, 1.0) * (MAX_BPM - MIN_BPM))
+}
+
+/// Seconds at `tick` under an optional Tempo lane: the linear `song_seconds` when no enabled, non-empty lane
+/// drives, otherwise the integral of `2.5 / bpm` sampled at `SONG_SNAP_TICKS` midpoints.
+pub fn seconds_at_tick(tick: u64, tempo: Option<&AutomationLane>, manual_bpm: f32) -> f32 {
+    let Some(lane) = tempo else {
+        return crate::ui::display::song_seconds(tick, manual_bpm);
+    };
+    if !lane.enabled || lane.points.is_empty() {
+        return crate::ui::display::song_seconds(tick, manual_bpm);
+    }
+    let bpm_at = |at: u32| match lane_value(lane, at) {
+        Some(value) => tempo_from_lane(value),
+        None => clamp_bpm(manual_bpm),
+    };
+    let last_tick = lane.points.last().map_or(0, |point| point.tick);
+    let horizon = tick.min(u64::from(last_tick));
+    let step = u64::from(SONG_SNAP_TICKS);
+    let mut seconds = 0.0f64;
+    let mut at = 0u64;
+    while at < horizon {
+        let next = (at + step).min(horizon);
+        let mid = at + (next - at) / 2;
+        let mid_tick = mid.min(u64::from(u32::MAX)) as u32;
+        seconds += (next - at) as f64 * 2.5 / f64::from(bpm_at(mid_tick));
+        at = next;
+    }
+    if tick > horizon {
+        seconds += (tick - horizon) as f64 * 2.5 / f64::from(bpm_at(last_tick));
+    }
+    seconds as f32
+}
 pub const TOUCH_HOLD_TICKS: u32 = 6;
 
 #[derive(Copy, Clone, PartialEq, Debug)]
@@ -166,6 +208,7 @@ pub enum AutomationTarget {
         slot: u8,
     },
     Master,
+    Tempo,
     RackEqBand {
         band: EqBand,
     },
@@ -205,6 +248,7 @@ impl AutomationTarget {
             | AutomationTarget::EqBand { .. }
             | AutomationTarget::EffectKnob { .. }
             | AutomationTarget::Master
+            | AutomationTarget::Tempo
             | AutomationTarget::RackEqBand { .. }
             | AutomationTarget::RackEffectKnob { .. }
             | AutomationTarget::Unknown => ValueKind::Continuous,
@@ -232,6 +276,7 @@ impl AutomationTarget {
             | AutomationTarget::EffectSwitch { .. }
             | AutomationTarget::EffectOn { .. }
             | AutomationTarget::Master
+            | AutomationTarget::Tempo
             | AutomationTarget::RackEqBand { .. }
             | AutomationTarget::RackEqOn
             | AutomationTarget::RackEffectKnob { .. }
@@ -256,6 +301,7 @@ impl AutomationTarget {
             | AutomationTarget::EffectSwitch { device, .. }
             | AutomationTarget::EffectOn { device, .. } => Some(device),
             AutomationTarget::Master
+            | AutomationTarget::Tempo
             | AutomationTarget::RackEqBand { .. }
             | AutomationTarget::RackEqOn
             | AutomationTarget::RackEffectKnob { .. }
@@ -285,6 +331,7 @@ impl AutomationTarget {
             }
             AutomationTarget::EffectOn { slot, .. } => format!("FX {} ON", slot + 1),
             AutomationTarget::Master => "MASTER".to_string(),
+            AutomationTarget::Tempo => "TEMPO".to_string(),
             AutomationTarget::RackEqBand { band } => format!("RACK EQ {}", band.label()),
             AutomationTarget::RackEqOn => "RACK EQ ON".to_string(),
             AutomationTarget::RackEffectKnob { slot, knob } => {
@@ -295,6 +342,34 @@ impl AutomationTarget {
             }
             AutomationTarget::RackEffectOn { slot } => format!("RACK FX {} ON", slot + 1),
             AutomationTarget::Unknown => "UNKNOWN".to_string(),
+        }
+    }
+
+    /// Whether this target is the Tempo lane. Written out as a full match so a new catalogue variant fails to compile
+    /// where the decision is owed.
+    pub fn is_tempo(self) -> bool {
+        match self {
+            AutomationTarget::Tempo => true,
+            AutomationTarget::Knob { .. }
+            | AutomationTarget::Volume { .. }
+            | AutomationTarget::Pan { .. }
+            | AutomationTarget::Swing { .. }
+            | AutomationTarget::Mute { .. }
+            | AutomationTarget::Send { .. }
+            | AutomationTarget::GlobalSend { .. }
+            | AutomationTarget::SendsPre { .. }
+            | AutomationTarget::EqBand { .. }
+            | AutomationTarget::EqOn { .. }
+            | AutomationTarget::EffectKnob { .. }
+            | AutomationTarget::EffectSwitch { .. }
+            | AutomationTarget::EffectOn { .. }
+            | AutomationTarget::Master
+            | AutomationTarget::RackEqBand { .. }
+            | AutomationTarget::RackEqOn
+            | AutomationTarget::RackEffectKnob { .. }
+            | AutomationTarget::RackEffectSwitch { .. }
+            | AutomationTarget::RackEffectOn { .. }
+            | AutomationTarget::Unknown => false,
         }
     }
 
@@ -315,7 +390,7 @@ impl AutomationTarget {
                 out.push(AutomationTarget::Pan { device });
                 out.push(AutomationTarget::Swing { device });
                 out.push(AutomationTarget::Mute { device });
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     out.push(AutomationTarget::Send { device, slot });
                     out.push(AutomationTarget::GlobalSend { device, slot });
                 }
@@ -324,11 +399,11 @@ impl AutomationTarget {
                     out.push(AutomationTarget::EqBand { device, band });
                 }
                 out.push(AutomationTarget::EqOn { device });
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::EffectKnob { device, slot, knob });
                     }
-                    for which in 0..2 {
+                    for which in 0..(crate::state::FX_SWITCHES as u8) {
                         out.push(AutomationTarget::EffectSwitch {
                             device,
                             slot,
@@ -342,15 +417,16 @@ impl AutomationTarget {
             None => {
                 let mut out = Vec::new();
                 out.push(AutomationTarget::Master);
+                out.push(AutomationTarget::Tempo);
                 for band in EqBand::ALL {
                     out.push(AutomationTarget::RackEqBand { band });
                 }
                 out.push(AutomationTarget::RackEqOn);
-                for slot in 0..2 {
+                for slot in 0..(crate::state::FX_SLOTS as u8) {
                     for knob in 0..(crate::state::FX_KNOBS as u8) {
                         out.push(AutomationTarget::RackEffectKnob { slot, knob });
                     }
-                    for which in 0..2 {
+                    for which in 0..(crate::state::FX_SWITCHES as u8) {
                         out.push(AutomationTarget::RackEffectSwitch { slot, which });
                     }
                     out.push(AutomationTarget::RackEffectOn { slot });
@@ -444,6 +520,7 @@ impl AutomationTarget {
             },
             AutomationTarget::EffectOn { slot, .. } => AutomationTarget::EffectOn { device, slot },
             AutomationTarget::Master
+            | AutomationTarget::Tempo
             | AutomationTarget::RackEqBand { .. }
             | AutomationTarget::RackEqOn
             | AutomationTarget::RackEffectKnob { .. }
@@ -639,6 +716,7 @@ impl Serialize for AutomationTarget {
                 wire.slot = Some(slot);
             }
             AutomationTarget::Master => wire.control = "master".into(),
+            AutomationTarget::Tempo => wire.control = "tempo".into(),
             AutomationTarget::RackEqBand { band } => {
                 wire.control = "rack_eq_band".into();
                 wire.band = Some(band.label().into());
@@ -670,6 +748,7 @@ impl<'de> Deserialize<'de> for AutomationTarget {
         let Some(device) = wire.device else {
             return Ok(match wire.control.as_str() {
                 "master" => AutomationTarget::Master,
+                "tempo" => AutomationTarget::Tempo,
                 "rack_eq_on" => AutomationTarget::RackEqOn,
                 "rack_eq_band" => wire
                     .band
@@ -963,6 +1042,7 @@ pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
             if state.slots[slot].is_on() { 1.0 } else { 0.0 }
         }
         AutomationTarget::Master
+        | AutomationTarget::Tempo
         | AutomationTarget::RackEqBand { .. }
         | AutomationTarget::RackEqOn
         | AutomationTarget::RackEffectKnob { .. }
@@ -977,6 +1057,7 @@ pub fn read_rack_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
     let global = rack.global_arc();
     let value = match target {
         AutomationTarget::Master => global.master.get(),
+        AutomationTarget::Tempo => tempo_to_lane(rack.tempo_bpm()),
         AutomationTarget::RackEqBand { band } => match band {
             EqBand::Low => global.eq_low.get(),
             EqBand::Mid => global.eq_mid.get(),
@@ -1067,6 +1148,7 @@ pub struct StripOverrides {
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct RackOverrides {
     pub master: Option<f32>,
+    pub tempo: Option<f32>,
     pub eq_on: Option<f32>,
     pub eq: [Option<f32>; EqBand::ALL.len()],
     pub slots: [SlotOverrides; crate::state::FX_SLOTS],
@@ -1103,6 +1185,7 @@ fn apply_device_routing(
         | AutomationTarget::EffectSwitch { .. }
         | AutomationTarget::EffectOn { .. }
         | AutomationTarget::Master
+        | AutomationTarget::Tempo
         | AutomationTarget::RackEqBand { .. }
         | AutomationTarget::RackEqOn
         | AutomationTarget::RackEffectKnob { .. }
@@ -1182,6 +1265,7 @@ fn apply_strip_routing(
         | AutomationTarget::EffectSwitch { .. }
         | AutomationTarget::EffectOn { .. }
         | AutomationTarget::Master
+        | AutomationTarget::Tempo
         | AutomationTarget::RackEqBand { .. }
         | AutomationTarget::RackEqOn
         | AutomationTarget::RackEffectKnob { .. }
@@ -1194,6 +1278,7 @@ fn apply_strip_routing(
 fn apply_rack_routing(target: AutomationTarget, value: f32, out: &mut RackOverrides) {
     match target {
         AutomationTarget::Master => out.master = Some(value),
+        AutomationTarget::Tempo => out.tempo = Some(value),
         AutomationTarget::RackEqBand { band } => out.eq[band.index()] = Some(value),
         AutomationTarget::RackEqOn => out.eq_on = Some(switch_value(value)),
         AutomationTarget::RackEffectKnob { slot, knob }
@@ -1384,6 +1469,7 @@ impl ShownAutomation {
                 self.strip.slots.get(slot as usize).and_then(|slot| slot.on)
             }
             AutomationTarget::Master => self.rack.master,
+            AutomationTarget::Tempo => self.rack.tempo,
             AutomationTarget::RackEqBand { band } => {
                 self.rack.eq.get(band.index()).copied().flatten()
             }
@@ -1432,6 +1518,7 @@ pub fn can_take_over(controls: &record::Controls, target: AutomationTarget) -> b
             controls.arms_for(device).auto && (controls.targets.song || controls.targets.clip)
         }
         AutomationTarget::Master
+        | AutomationTarget::Tempo
         | AutomationTarget::RackEqBand { .. }
         | AutomationTarget::RackEqOn
         | AutomationTarget::RackEffectKnob { .. }

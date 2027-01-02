@@ -84,15 +84,19 @@ fn automation_geometry_and_header_keys() {
         assert!(list.contains_rect(row));
         assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0, false)));
         assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, 0, false)));
-        let total = AutomationTarget::catalogue(Some((1, DeviceKind::Acid))).len();
-        let keys: Vec<Rect> = (0..total)
-            .map(|i| timeline::auto_picker_key(a, scale, i, total))
-            .collect();
-        for (i, key) in keys.iter().enumerate() {
-            assert!(a.contains_rect(*key), "picker key {i} escapes at {scale}x");
-            assert!(key.width() > 0.0 && key.height() > 0.0);
-            for other in &keys[i + 1..] {
-                assert!(!key.intersects(*other), "picker keys overlap at {scale}x");
+        for total in [
+            AutomationTarget::catalogue(Some((1, DeviceKind::Acid))).len(),
+            AutomationTarget::catalogue(None).len(),
+        ] {
+            let keys: Vec<Rect> = (0..total)
+                .map(|i| timeline::auto_picker_key(a, scale, i, total))
+                .collect();
+            for (i, key) in keys.iter().enumerate() {
+                assert!(a.contains_rect(*key), "picker key {i} escapes at {scale}x");
+                assert!(key.width() > 0.0 && key.height() > 0.0);
+                for other in &keys[i + 1..] {
+                    assert!(!key.intersects(*other), "picker keys overlap at {scale}x");
+                }
             }
         }
         assert!(
@@ -1502,4 +1506,191 @@ fn show_owner_resets_lane_selection_and_keeps_unrelated_state() {
     assert_eq!(view.env_point, Some(2));
     assert_eq!(view.env_scroll, 1);
     assert_eq!(view.env_scroll_accum, 4.0);
+}
+
+#[test]
+fn rack_lane_picker_offers_tempo_and_adds_its_lane() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    panel.timeline_view.selected_rack = true;
+    fill(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+
+    let lane_btn = timeline::lane_cell(a, scale).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        lane_btn,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.picker_open);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(
+        texts.contains("TEMPO"),
+        "the RACK lane picker offers TEMPO: {texts}"
+    );
+
+    let targets = AutomationTarget::catalogue(None);
+    let index = targets
+        .iter()
+        .position(|target| *target == AutomationTarget::Tempo)
+        .expect("TEMPO is in the rack catalogue");
+    let key = timeline::auto_picker_key(a, scale, index, targets.len()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        key,
+        Modifiers::default(),
+    );
+    let request = panel
+        .timeline_request
+        .take()
+        .expect("choosing TEMPO asks for its lane");
+    assert_eq!(
+        request,
+        Request::AddLane {
+            device: None,
+            target: AutomationTarget::Tempo,
+        }
+    );
+    let mut edit = SongEdit::new();
+    assert!(edit.apply_automation(&mut rack, &mut panel, &request));
+    assert!(
+        rack.arrangement()
+            .rack_automation
+            .iter()
+            .any(|lane| lane.target == AutomationTarget::Tempo),
+        "the Tempo lane lands in rack_automation"
+    );
+
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(
+        texts.contains("RACK TEMPO"),
+        "the added lane row paints RACK TEMPO: {texts}"
+    );
+}
+
+#[test]
+fn a_tempo_lane_drives_the_readout_and_the_nudge_keys_refuse_outside_capture() {
+    use acid_app::arrangement::Arrangement;
+    use acid_app::automation::{self, shown_automation, tempo_to_lane};
+    use acid_app::device::Transport;
+    use acid_app::record::Phase;
+    use acid_app::song::{PlaybackSource, SongSync};
+    use acid_app::ui::{panel, theme, transport};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(&mut lane.points, 0, tempo_to_lane(180.0), Curve::Hold);
+    *rack.arrangement_mut() = Arrangement {
+        rack_automation: vec![lane],
+        ..Default::default()
+    };
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.automation = shown_automation(&rack);
+    panel.dirty = false;
+
+    let top = layout::layout(screen()).top;
+    let well = panel::tempo_display_rect(top);
+    let accent = theme::palette(panel.scheme).led_accent;
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let inks = painted_text_inks(&out);
+    assert!(
+        inks.iter()
+            .any(|(at, text, _)| well.contains(at.center()) && text == "180"),
+        "the top-strip readout shows the lane BPM: {inks:?}"
+    );
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(well)),
+        "the automated tempo well wears a rectangular accent outline"
+    );
+
+    // Outside a capturing pass the nudge keys refuse: no request, no write, no dirty.
+    let stepper = panel::tempo_stepper_cells(top);
+    let before = rack.tempo_bpm();
+    for cell in [stepper[2], stepper[0]] {
+        click_in(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            cell.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.transport_request, None,
+            "a refused tempo nudge raises no request"
+        );
+        assert_eq!(rack.tempo_bpm(), before);
+        assert!(!panel.dirty);
+    }
+
+    // A capturing pass may take over: the nudge writes the manual base while the readout stays driven.
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.rack_auto = true;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        stepper[2].center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request.take(),
+        Some(transport::Request::NudgeTempo(1)),
+        "capture lets the tempo nudge ask for its write"
+    );
+    panel.dirty |= transport::apply_nudge(&mut rack, 1);
+    assert_eq!(rack.tempo_bpm(), before + 1.0);
+    assert!(panel.dirty);
+    assert_eq!(
+        panel.automation_touch, None,
+        "a tempo nudge does not latch a takeover on the display"
+    );
+
+    panel.automation = shown_automation(&rack);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let inks = painted_text_inks(&out);
+    assert!(
+        inks.iter()
+            .any(|(at, text, _)| well.contains(at.center()) && text == "180"),
+        "the readout stays on the driven lane BPM: {inks:?}"
+    );
+    assert!(
+        painted_strokes(&out)
+            .iter()
+            .any(|(rect, stroke)| stroke.color == accent && rect.contains_rect(well)),
+        "the outline stays while the lane drives"
+    );
 }

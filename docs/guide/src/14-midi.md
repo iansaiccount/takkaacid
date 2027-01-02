@@ -182,6 +182,8 @@ the selection — otherwise the first message would jump the bank.
 
 If your controller or interface sends MIDI clock (24 pulses per quarter note), the tempo follows it: the readout shows
 the tempo the clock implies and the transport runs to it. While clock is arriving, a tempo you set by hand holds until the
-next tick replaces it — the clock is the master.
+next tick replaces it — the clock is the master. While a `TEMPO` automation lane drives a playing `SONG`, the lane drives
+the sound and the readout; the clock follower and a learned `TEMPO` fader still write the manual base, which returns in
+`PATTERN` source, on pause and on stop ([`30-song-and-timeline`](30-song-and-timeline.md)).
 
 [`15-keyboard`](15-keyboard.md) is the computer keyboard doing most of the same job.

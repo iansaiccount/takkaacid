@@ -253,6 +253,16 @@ fn request_device_index(
         .position(|device| device.number == number)
 }
 
+/// Move the manual tempo for a nudge when the Tempo lane permits it, marking the session unsaved when it writes.
+///
+/// The deck's stepper, the keyboard shortcut and the performance keys all arrive here, so a refused nudge leaves the
+/// manual BPM and `panel.dirty` untouched on every path.
+fn apply_tempo_nudge(rack: &mut device::Rack, panel: &mut panel_ui::PanelState, direction: i8) {
+    if panel_ui::transport::tempo_nudge_editable(rack, panel) {
+        panel.dirty |= panel_ui::transport::apply_nudge(rack, direction);
+    }
+}
+
 /// Apply the one-shot performance requests to the rack and panel. Answers whether the selected device changed, so the
 /// caller can adopt that device's editor and pattern. Kept free so the request drain can be tested without an audio
 /// device, a window or the MIDI roster.
@@ -279,10 +289,10 @@ fn apply_performance_requests(
         panel.notify("PANIC: STOPPED");
     }
     if requests.tempo_down {
-        panel.dirty |= panel_ui::transport::apply_nudge(rack, -1);
+        apply_tempo_nudge(rack, panel, -1);
     }
     if requests.tempo_up {
-        panel.dirty |= panel_ui::transport::apply_nudge(rack, 1);
+        apply_tempo_nudge(rack, panel, 1);
     }
     if let Some(slot) = requests.device_slot
         && slot < rack.devices().len()
@@ -1138,9 +1148,9 @@ impl TakkaApp {
                     panel_ui::transport::apply_transpose(&self.rack, semitones);
                 }
                 panel_ui::transport::Request::NudgeTempo(direction) => {
-                    // The tempo is in the save file, so a nudge changes the document. `apply_nudge` moves it and answers
-                    // that, so the deck's stepper and the arrow keys cannot answer differently.
-                    self.panel.dirty |= panel_ui::transport::apply_nudge(&mut self.rack, direction);
+                    // The tempo is in the save file, so a nudge changes the document; the gate refuses it while a
+                    // Tempo lane drives outside a capturing pass.
+                    apply_tempo_nudge(&mut self.rack, &mut self.panel, direction);
                 }
             }
         }
@@ -4912,6 +4922,65 @@ mod tests {
         assert_eq!(rack.devices()[1].state.take_pattern_request(), Some(1));
         assert!(!rack.devices()[1].state.is_reversed(), "toggled back");
         assert!(!rack.devices()[0].state.is_reversed());
+    }
+
+    #[test]
+    fn a_refused_performance_tempo_nudge_leaves_tempo_and_dirty_alone() {
+        use acid_app::arrangement::Arrangement;
+        use acid_app::automation::{
+            AutomationLane, AutomationTarget, Curve, set_point, tempo_to_lane,
+        };
+        use acid_app::device::{Rack, Transport};
+        use acid_app::midi::performance::Requests;
+        use acid_app::persist::SavedState;
+        use acid_app::record::Phase;
+        use acid_app::song::{PlaybackSource, SongSync};
+
+        let mut rack = Rack::from_saved(&SavedState::default());
+        rack.set_tempo_bpm(120.0);
+        let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+        set_point(&mut lane.points, 0, tempo_to_lane(180.0), Curve::Hold);
+        *rack.arrangement_mut() = Arrangement {
+            rack_automation: vec![lane],
+            ..Default::default()
+        };
+        let mut sync = SongSync::new();
+        sync.mark_dirty();
+        sync.sync(&rack);
+        let runtime = rack.song_runtime_arc();
+        runtime.set_source(PlaybackSource::Song);
+        runtime.publish_playhead(0);
+        rack.set_transport(Transport::Playing);
+        let mut panel = acid_app::ui::PanelState::default();
+
+        // A driven Tempo lane refuses the performance nudge: manual BPM and `dirty` are untouched.
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                tempo_up: true,
+                tempo_down: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(rack.tempo_bpm(), 120.0);
+        assert!(!panel.dirty);
+
+        // During capture the same path writes the manual base and marks the session unsaved.
+        panel.record.phase = Phase::Recording;
+        panel.record.targets.song = true;
+        panel.record.rack_auto = true;
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                tempo_up: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(rack.tempo_bpm(), 121.0);
+        assert!(panel.dirty);
+        assert_eq!(panel.automation_touch, None);
     }
 
     #[test]

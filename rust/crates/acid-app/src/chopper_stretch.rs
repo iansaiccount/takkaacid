@@ -11,6 +11,7 @@ use acid_core::chopper::{ChopperStretch, stretch_rate};
 use acid_core::stretch::stretch_offline;
 use acid_core::timing::clamp_bpm;
 
+use crate::automation::{AutomationTarget, lane_value, shown_automation, tempo_from_lane};
 use crate::device::{DeviceKind, Rack};
 use crate::state::SharedState;
 
@@ -45,6 +46,11 @@ pub fn render_break(
 /// UI thread only: `render_break` calls into Signalsmith Stretch, which is why the audio callback only ever reads the
 /// published sample buffers.
 pub fn prepare(shared: &SharedState, sample_rate: f32) -> bool {
+    prepare_with_bpm(shared, sample_rate, clamp_bpm(shared.tempo_bpm.get()))
+}
+
+/// The same preparation at an explicit `bpm`, for a flat Tempo lane driving Song playback.
+fn prepare_with_bpm(shared: &SharedState, sample_rate: f32, bpm: f32) -> bool {
     // `LIVE` runs WSOLA on the audio callback, so there is no rendition to prepare; a matching one already attached
     // stays in place and a key changed during `LIVE` is re-rendered on the next pump after switching back to `HI-Q`.
     if !shared.chopper_stretch() || shared.chopper_live() {
@@ -54,7 +60,7 @@ pub fn prepare(shared: &SharedState, sample_rate: f32) -> bool {
     if brk.sample.is_empty() {
         return false;
     }
-    let bpm = clamp_bpm(shared.tempo_bpm.get());
+    let bpm = clamp_bpm(bpm);
     let tuning_knob = shared.tuning.get();
     let transpose = shared.transpose();
     let speed = shared.chopper_speed();
@@ -74,13 +80,58 @@ pub fn prepare(shared: &SharedState, sample_rate: f32) -> bool {
     shared.attach_chopper_stretch(&brk.sample, stretch)
 }
 
+/// How the playing Song's Tempo lane affects this frame's CHOPPER preparation.
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum TempoDrive {
+    /// No Tempo lane drives Song playback: the manual tempo applies.
+    Manual,
+    /// The lane is flat at the current playhead: prepare at this BPM.
+    Flat(f32),
+    /// The lane is moving: leave the attached rendition alone so a ramp does not re-render every frame.
+    Moving,
+}
+
+fn tempo_drive(rack: &Rack) -> TempoDrive {
+    let shown = shown_automation(rack);
+    let Some(value) = shown.value_for(AutomationTarget::Tempo) else {
+        return TempoDrive::Manual;
+    };
+    let tick = rack.song_runtime().playhead_tick().min(u64::from(u32::MAX)) as u32;
+    let flat = match rack
+        .arrangement()
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target.is_tempo())
+    {
+        Some(lane) => match (
+            lane_value(lane, tick),
+            lane_value(lane, tick.saturating_add(1)),
+        ) {
+            (Some(now), Some(next)) => now == next,
+            _ => true,
+        },
+        None => true,
+    };
+    if flat {
+        TempoDrive::Flat(tempo_from_lane(value))
+    } else {
+        TempoDrive::Moving
+    }
+}
+
 /// Prepare the rendition of every CHOPPER in `rack` that needs one. Answers whether anything was published.
 pub fn pump(rack: &Rack, sample_rate: f32) -> bool {
+    let drive = tempo_drive(rack);
     let mut published = false;
     for device in rack.devices() {
         match device.kind() {
             DeviceKind::Chopper => {
-                if prepare(&device.state, sample_rate) {
+                let prepared = match drive {
+                    TempoDrive::Manual => prepare(&device.state, sample_rate),
+                    TempoDrive::Flat(bpm) => prepare_with_bpm(&device.state, sample_rate, bpm),
+                    TempoDrive::Moving => false,
+                };
+                if prepared {
                     published = true;
                 }
             }

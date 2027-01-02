@@ -16,7 +16,6 @@ use acid_core::drums::{Drum, FilterKind};
 use acid_core::junior::Wave;
 use acid_core::lfo::{Dest, Shape};
 use acid_core::sampler::LFOS;
-use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
@@ -3085,7 +3084,7 @@ fn target_current(
         PerformanceTarget::Tempo => bus
             .slots
             .first()
-            .map(|shared| (shared.tempo_bpm.get() - MIN_BPM) / (MAX_BPM - MIN_BPM)),
+            .map(|shared| crate::automation::tempo_to_lane(shared.tempo_bpm.get())),
         PerformanceTarget::MasterVolume => Some(bus.global.master.get()),
         PerformanceTarget::JuniorChorus { .. }
         | PerformanceTarget::SendPre { .. }
@@ -3535,7 +3534,7 @@ fn apply_dial(
             if let Some(shared) = bus.slots.first() {
                 shared
                     .tempo_bpm
-                    .set(clamp_bpm(MIN_BPM + knob * (MAX_BPM - MIN_BPM)));
+                    .set(crate::automation::tempo_from_lane(knob));
                 for slot in &bus.slots {
                     slot.tempo_written.store(true, Ordering::Relaxed);
                 }
@@ -5839,6 +5838,22 @@ mod tests {
             cc: 20,
         };
         assert!(map.target_for_input(old_input) != Some(PerformanceTarget::Play));
+    }
+
+    #[test]
+    fn tempo_dial_agrees_with_the_shared_lane_mapping() {
+        let bus = bus_with(1);
+        let state = PerformanceState::new();
+        let start = 120.0f32;
+        bus.slots[0].tempo_bpm.set(start);
+        let current = target_current(&state, &bus, PerformanceTarget::Tempo).unwrap();
+        assert!((current - crate::automation::tempo_to_lane(start)).abs() < 1e-5);
+        let value = 39u8;
+        assert!(apply(&state, &bus, "any", cc(0, 72, value)));
+        let expected = crate::automation::tempo_from_lane(cc_value(value));
+        assert!((bus.slots[0].tempo_bpm.get() - expected).abs() < 1e-3);
+        let read = target_current(&state, &bus, PerformanceTarget::Tempo).unwrap();
+        assert!((read - cc_value(value)).abs() < 1e-3);
     }
 
     #[test]

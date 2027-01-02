@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef, Placement};
+use acid_app::automation::{self, AutomationLane, AutomationTarget, Curve};
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist::SavedState;
 use acid_app::song::{PlaybackSource, SongSync};
@@ -318,6 +319,37 @@ fn the_face_paints_the_ruler_lanes_clips_and_controls() {
     assert!(
         texts.contains('1') && texts.contains('2'),
         "ruler bar numbers are drawn"
+    );
+}
+
+#[test]
+fn a_tempo_lane_curves_the_elapsed_and_total_clock() {
+    let mut rack = rack_with_lanes();
+    rack.set_tempo_bpm(120.0);
+    rack.song_runtime().publish_playhead(96);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let texts = painted_text(&frame_events(&ctx, &mut panel, &shared, vec![])).join(" | ");
+    assert!(
+        texts.contains("0:02 / 0:06"),
+        "no tempo lane keeps the manual 120 BPM clock: {texts}"
+    );
+
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(240.0),
+        Curve::Hold,
+    );
+    rack.arrangement_mut().rack_automation.push(lane);
+    open_timeline(&rack, &mut panel);
+    let texts = painted_text(&frame_events(&ctx, &mut panel, &shared, vec![])).join(" | ");
+    assert!(
+        texts.contains("0:01 / 0:03"),
+        "a 240 BPM tempo lane curves elapsed and total: {texts}"
     );
 }
 
